@@ -49,7 +49,7 @@
 // Add RTC backup registers support (restores the last sweep at power-on).
 // Off on the H4: DipStick picks the band itself, and a restored point count
 // from a 401-point build could overrun the 201-point arrays.
-#ifndef NANOVNA_F303
+#ifndef __DT_BUILD__
 #define __USE_BACKUP__
 #endif
 // Add SD card support, req enable RTC (additional settings for file system see FatFS lib ffconf.h)
@@ -57,11 +57,11 @@
 // Use unique serial string for USB
 #define __USB_UID__
 // If enabled serial in halconf.h, possible enable serial console control (off in the DT build: USB still works)
-#ifndef NANOVNA_F303
+#ifndef __DT_BUILD__
 #define __USE_SERIAL_CONSOLE__
 #endif
 // Add show y grid line values option
-#ifndef NANOVNA_F303   // Classic-only grid values: off in DipStick to fit
+#ifndef __DT_BUILD__   // Classic-only grid values: off in DipStick to fit
 #define __USE_GRID_VALUES__
 #endif
 // Add remote desktop option
@@ -81,7 +81,7 @@
 // Use cache for window function used by FFT (but need FFT_SIZE*sizeof(float) RAM)
 //#define USE_FFT_WINDOW_BUFFER
 // Enable data smooth option
-#ifndef NANOVNA_F303   // Classic-only data smoothing: off in DipStick to fit
+#ifndef __DT_BUILD__   // Classic-only data smoothing: off in DipStick to fit
 #define __USE_SMOOTH__
 #endif
 // Enable optional change digit separator for locales (dot or comma, need for correct work some external software)
@@ -96,7 +96,7 @@
 #define __VNA_MEASURE_MODULE__
 // DipStick only: the H4 build has no Classic Mode. DipStick draws every screen;
 // the NanoVNA-D graph engine, menus and keypads are not built (see dt_plot.c)
-#ifdef NANOVNA_F303
+#ifdef __DT_BUILD__
 #define __DT_ONLY__
 #endif
 // Add Z normalization feature
@@ -110,14 +110,14 @@
 // Allow run commands from SD card (config.ini in root)
 #define __SD_CARD_LOAD__
 // Classic-only SD extras, left out of the H4 build to make room for DipStick
-#ifndef NANOVNA_F303
+#ifndef __DT_BUILD__
 // Allow screenshots in TIFF format
 #define __SD_CARD_DUMP_TIFF__
 // Allow dump firmware to SD card
 #define __SD_CARD_DUMP_FIRMWARE__
 #endif
 // Enable SD card file browser, and allow load files from it (Classic only, not on the H4)
-#ifndef NANOVNA_F303
+#ifndef __DT_BUILD__
 #define __SD_FILE_BROWSER__
 #endif
 #endif
@@ -127,18 +127,18 @@
 // Add LC match function
 #define __USE_LC_MATCHING__
 // Enable Series measure option (lab feature, off in the Dude Tested build to free flash)
-#ifndef NANOVNA_F303
+#ifndef __DT_BUILD__
 #define __S21_MEASURE__
 #endif
 // Enable S11 cable measure option
 #define __S11_CABLE_MEASURE__
 // Enable S11 resonance search option
-#ifndef NANOVNA_F303   // Classic-only resonance search: off in DipStick to fit
+#ifndef __DT_BUILD__   // Classic-only resonance search: off in DipStick to fit
 #define __S11_RESONANCE_MEASURE__
 #endif
 // Dude Tested antenna analyzer screen + ham band presets
 // (H4 only for now; the 2.8" H needs the lite feature profile to fit)
-#if defined(NANOVNA_F303)
+#if defined(__DT_BUILD__)
 #define __DT_ANALYZER__
 #endif
 #endif
@@ -1529,7 +1529,14 @@ get_sweep_frequency(uint16_t type)
 
 int caldata_save(uint32_t id);
 int caldata_recall(uint32_t id);
+// On the SD build (__DT_SD_CAL__) only the header (fields before _cal_data) is
+// valid: the error terms are on the card until caldata_recall() loads them.
 const properties_t *get_properties(uint32_t id);
+#ifdef __DT_SD_CAL__
+void caldata_sd_enable(void);   // SPI and the card are up: calibrations may use it
+int  caldata_sd_sync(void);     // copy to the card what only flash has; slots on the card, -1 no card
+bool caldata_sd_present(void);
+#endif
 
 int config_save(void);
 int config_recall(void);

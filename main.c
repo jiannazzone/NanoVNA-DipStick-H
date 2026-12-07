@@ -3017,7 +3017,11 @@ static const VNAShellCommand commands[] =
     {"msg"         , cmd_msg         , CMD_WAIT_MUTEX|CMD_BREAK_SWEEP|CMD_RUN_IN_LOAD},
 #endif
     {"cal"         , cmd_cal         , CMD_WAIT_MUTEX},
+#ifdef __DT_SD_CAL__
+    {"save"        , cmd_save        , CMD_WAIT_MUTEX|CMD_RUN_IN_LOAD},  // writes the card: in the sweep thread
+#else
     {"save"        , cmd_save        , CMD_RUN_IN_LOAD},
+#endif
     {"recall"      , cmd_recall      , CMD_WAIT_MUTEX|CMD_BREAK_SWEEP|CMD_RUN_IN_UI|CMD_RUN_IN_LOAD},
     {"trace"       , cmd_trace       , CMD_RUN_IN_LOAD},
     {"marker"      , cmd_marker      , CMD_RUN_IN_LOAD},
@@ -3448,6 +3452,9 @@ int main(void)
 #ifdef __USE_SD_CARD__
   disk_initialize(0);
 #endif
+#ifdef __DT_SD_CAL__
+  caldata_sd_enable();          // calibrations on the card from here (load_settings() had only flash)
+#endif
 
 /*
  * I2C bus run on work speed
@@ -3540,8 +3547,14 @@ VNA_SHELL_FUNCTION(cmd_dtcal)
     return;
   }
   int id = my_atoi(argv[0]);
+#ifdef __DT_SD_CAL__
+  // The error terms are on the card: only the loaded slot (this shell thread must not use the card)
+  const properties_t *p = (id >= 0 && id == lastsaveid) ? &current_props : NULL;
+  if (!p) { shell_printf("slot %d not loaded (recall %d first)" VNA_SHELL_NEWLINE_STR, id, id); return; }
+#else
   const properties_t *p = (id >= 0 && id < SAVEAREA_MAX) ? get_properties(id) : NULL;
   if (!p) { shell_printf("no slot %d" VNA_SHELL_NEWLINE_STR, id); return; }
+#endif
   shell_printf("DTCAL %d %u %u %d %x %d" VNA_SHELL_NEWLINE_STR, id, p->_cal_frequency0, p->_cal_frequency1,
                p->_cal_sweep_points, p->_cal_status, CAL_TYPE_COUNT);
   for (int k = 0; k < CAL_TYPE_COUNT; k++)

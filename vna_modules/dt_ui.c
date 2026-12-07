@@ -728,11 +728,21 @@ bool dt_ui_draw(uint16_t redraw) {
 
 static void dt_install_starters(void) {
   bool any = false;
+#ifdef __DT_SD_CAL__
+  // Without a card only the last slot saved survives: installing three starters
+  // would leave one and rewrite flash at every power-on
+  if (!caldata_sd_present()) return;
+#endif
   for (int k = 0; k < DT_STARTER_COUNT; k++) {
     const dt_starter_t *s = &dt_starters[k];
     const properties_t *p = get_properties(s->slot);
+#ifdef __DT_SD_CAL__
+    // Only headers are at hand, and no H ever had the DT-1.02 starters
+    bool stale = false;
+#else
     // A starter from DT-1.02 or earlier had OPEN and SHORT swapped: replace it
     bool stale = p && p->_reserved == DT_CAL_STARTER && p->_cal_data[CAL_SHORT][0][0] != s->e[2][0][0];
+#endif
     if (!stale && (dt_cal_slot_for(s->f0, s->f1) >= 0 || p != NULL)) continue;
     cal_frequency0 = s->f0;
     cal_frequency1 = s->f1;
@@ -1087,6 +1097,12 @@ static void dt_sd_name(char *n, int id) { strcpy(n, "DIPSTICK/SLOT0.CAL"); n[13]
 
 // Returns the number of slots written, or -1 with no card
 static int dt_sd_backup(void) {
+#ifdef __DT_SD_CAL__
+  // Calibrations already live on the card: only what was saved without it is copied
+  int n = caldata_sd_sync();
+  DT_LOG("sd sync %d", n);
+  return n;
+#else
   char name[20];
   if (f_mount(fs_volume, "", 1) != FR_OK) return -1;
   f_mkdir("DIPSTICK");                             // fine if it is already there
@@ -1102,6 +1118,7 @@ static int dt_sd_backup(void) {
   }
   DT_LOG("sd backup %d", n);
   return n;
+#endif
 }
 
 // Each valid DIPSTICK/SLOTn.CAL goes back into slot n; mark != 0 labels them.

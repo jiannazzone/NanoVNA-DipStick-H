@@ -253,9 +253,17 @@ CPPWARN = -Wall -Wextra -Wundef
 
 # List all user C define here, like -D_DEBUG=1
 ifeq ($(TARGET),F303)
- UDEFS = -DARM_MATH_CM4 -DVERSION=\"$(VERSION)\" -DNANOVNA_F303
+ UDEFS = -DARM_MATH_CM4 -DVERSION=\"$(VERSION)\" -DNANOVNA_F303 -D__DT_BUILD__
 else
  UDEFS = -DARM_MATH_CM0 -DVERSION=\"$(VERSION)\" 
+endif
+# DipStick on the 2.8" NanoVNA-H (F072): make DT_H=1 (default H build stays stock NanoVNA-D)
+ifeq ($(DT_H),1)
+ ifneq ($(TARGET),F303)
+  UDEFS+= -D__DT_BUILD__ -DNANOVNA_H_DT -D__DT_SD_CAL__
+  PROJECT = H-DT
+  LDSCRIPT = NANOVNA_STM32_F072/STM32F072xB-DT.ld
+ endif
 endif
 #Enable if use RTC and need auto select source LSE or LSI
 UDEFS+= -DVNA_AUTO_SELECT_RTC_SOURCE

@@ -30,12 +30,14 @@ uint16_t lastsaveid = 0;
 #error "Increase checksum_ok type for save more cache slots"
 #endif
 
+#ifndef __DT_SD_CAL__
 // properties CRC check cache (max 8 slots)
 static uint8_t checksum_ok = 0;
 
 static uint32_t calibration_slot_area(int id) {
   return SAVE_PROP_CONFIG_ADDR + id * SAVE_PROP_CONFIG_SIZE;
 }
+#endif
 
 static uint32_t checksum(const void *start, size_t len) {
   uint32_t *p = (uint32_t*)start;
@@ -67,6 +69,7 @@ int config_recall(void) {
   return 0;
 }
 
+#ifndef __DT_SD_CAL__
 int caldata_save(uint32_t id) {
   if (id >= SAVEAREA_MAX)
     return -1;
@@ -114,9 +117,15 @@ int caldata_recall(uint32_t id) {
   return 0;
 }
 
+#else
+#include "vna_modules/dt_cal_sd.c"
+#endif
+
 void clear_all_config_prop_data(void) {
   lastsaveid = NO_SAVE_SLOT;
+#ifndef __DT_SD_CAL__
   checksum_ok = 0;
+#endif
   // unlock and erase flash pages
   flash_erase_pages(SAVE_PROP_CONFIG_ADDR, SAVE_FULL_AREA_SIZE);
 }

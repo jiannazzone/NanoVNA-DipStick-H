@@ -352,6 +352,12 @@ void dt_tune_read(float *s, float *r, float *x) {
 // calibration, or one made in DipStick 0.6, lives. Each valid one is resampled
 // to this build's points and saved to a free slot, marked as imported.
 //------------------------------------------------------------------------------
+uint32_t dt_old_checksum(const uint32_t *p, uint32_t len) {   // same sum as data_storage.c
+  uint32_t v = 0;
+  for (len /= 4; len; len--) v = ((v >> 31) | (v << 1)) + *p++;
+  return v;
+}
+
 #if defined(NANOVNA_F303)
 #define DT_OLD_SLOTS   7
 #define DT_OLD_SIZE    0x4000
@@ -360,11 +366,6 @@ void dt_tune_read(float *s, float *r, float *x) {
 
 _Static_assert(offsetof(properties_t, _cal_data) + CAL_TYPE_COUNT * DT_OLD_POINTS * 8 + 4 <= DT_OLD_SIZE, "stock record fits its slot");
 
-uint32_t dt_old_checksum(const uint32_t *p, uint32_t len) {   // same sum as data_storage.c
-  uint32_t v = 0;
-  for (len /= 4; len; len--) v = ((v >> 31) | (v << 1)) + *p++;
-  return v;
-}
 
 int dt_import_old_cal(void) {
   const uint32_t hdr = offsetof(properties_t, _cal_data);
@@ -413,6 +414,9 @@ int dt_import_old_cal(void) {
   if (done) { int s = dt_any_cal_slot(); if (s >= 0) load_properties(s); }
   return done;
 }
+#else
+// NanoVNA-H: no import from the previous firmware yet (TODO: NanoVNA-D / NanoVNA-X layouts)
+int dt_import_old_cal(void) { return 0; }
 #endif
 
 //------------------------------------------------------------------------------

@@ -190,7 +190,16 @@ void initI2S(void *buffer, uint16_t count);
 
 #define FLASH_PAGESIZE 0x800
 
+#ifdef __DT_SD_CAL__
+// DipStick on the H: the same 7 calibration slots as the H4, kept on the SD card
+// (DIPSTICK/SLOTn.CAL). Flash holds an index of their headers and a copy of the
+// last one saved, so that one still works with no card. Keep flash0 in
+// STM32F072xB-DT.ld in step: 128k - 2k config - 2k saved results - 2k index - 6k copy.
+#define SAVEAREA_MAX 7
+#define DT_CAL_INDEX_SIZE       FLASH_PAGESIZE
+#else
 #define SAVEAREA_MAX 5
+#endif
 
 // Depend from config_t size, should be aligned by FLASH_PAGESIZE
 #define SAVE_CONFIG_SIZE        0x00000800
@@ -198,23 +207,33 @@ void initI2S(void *buffer, uint16_t count);
 #define SAVE_PROP_CONFIG_SIZE   0x00001800
 #endif
 
-#if defined(NANOVNA_F303)
+#if defined(__DT_BUILD__)
 // DipStick saved results: one flash page right below the config page, so it
 // stays put when the calibration slots change size or count
 #define DT_RESULTS_SIZE         FLASH_PAGESIZE
 #else
 #define DT_RESULTS_SIZE         0
 #endif
+// Calibration slots in flash (on the SD build: the flash copy, then the index)
+#ifdef __DT_SD_CAL__
+#define SAVE_SLOT_AREA_SIZE     (SAVE_PROP_CONFIG_SIZE + DT_CAL_INDEX_SIZE)
+#else
+#define SAVE_SLOT_AREA_SIZE     (SAVEAREA_MAX * SAVE_PROP_CONFIG_SIZE)
+#endif
 // Save config_t and properties_t flash area (see flash7 from *.ld settings)
-#define SAVE_FULL_AREA_SIZE     (SAVE_CONFIG_SIZE + DT_RESULTS_SIZE + SAVEAREA_MAX * SAVE_PROP_CONFIG_SIZE)
+#define SAVE_FULL_AREA_SIZE     (SAVE_CONFIG_SIZE + DT_RESULTS_SIZE + SAVE_SLOT_AREA_SIZE)
 // Save setting at end of CPU flash area
 // Config at end minus config size
 #define SAVE_CONFIG_ADDR        (FLASH_START_ADDRESS + FLASH_TOTAL_SIZE - SAVE_CONFIG_SIZE)
 // Properties save area before config
 #define SAVE_PROP_CONFIG_ADDR   (FLASH_START_ADDRESS + FLASH_TOTAL_SIZE - SAVE_FULL_AREA_SIZE)
 
-#if defined(NANOVNA_F303)
+#if defined(__DT_BUILD__)
 #define DT_RESULTS_ADDR         (SAVE_CONFIG_ADDR - DT_RESULTS_SIZE)
+#endif
+#ifdef __DT_SD_CAL__
+#define DT_CAL_COPY_ADDR        SAVE_PROP_CONFIG_ADDR
+#define DT_CAL_INDEX_ADDR       (SAVE_PROP_CONFIG_ADDR + SAVE_PROP_CONFIG_SIZE)
 #endif
 
 // Erase settings on page
