@@ -315,7 +315,11 @@ static const char *const dt_menu_notes[M_COUNT] = {
 static const char *dt_help_text(uint8_t view) {
   switch (view) {
   case V_MENU:     return "#GETTING AROUND\nRoll the jog to move (hold it to keep going), push it to open. Hold the push to go back. You can also tap rows and the keys along the bottom. Tap a title with a ? for its help page.\n"
-                          "#FIRST TIME\nCalibrate once per range with the OPEN, SHORT and LOAD from the box. Until then the built-in STARTER calibrations give rough readings.";
+                          "#FIRST TIME\nCalibrate once per range with the OPEN, SHORT and LOAD from the box."
+#ifndef NANOVNA_H_DT
+                          " Until then the built-in STARTER calibrations give rough readings."
+#endif
+                          ;
   case V_CHECK:    return "#ANTENNA CHECK\nThe big number is the SWR at your TARGET frequency, rated GOOD / OK / HIGH and in stars. BEST SWR shows the lowest point of the sweep and where it is.\n"
                           "#TRIMMING\nSHORTEN means the dip is below your target: the antenna is too long. LENGTHEN means it is too short. Roll the jog to move the target, tap TARGET to reset it.\n"
                           "#KEYS\nThe arrows step to the next band, BAND opens the list, SAVE keeps the result to compare later.";
@@ -743,26 +747,22 @@ bool dt_ui_draw(uint16_t redraw) {
 //------------------------------------------------------------------------------
 // Built-in starter calibrations: a range with no calibration at all gets one in
 // its preset slot (only if that slot is free). Calibrating the range replaces it.
+// Not on the NanoVNA-H: they were measured on an H4, whose front end is not the
+// H's, and they would take 3.7 KB of flash it does not have. Starter files on
+// the SD card (DIPSTICK/SLOTn.CAL) still load at power-on, as FROM SD.
 //------------------------------------------------------------------------------
+#ifdef NANOVNA_H_DT
+static void dt_install_starters(void) {}
+#else
 #include "dt_starter.c"
 
 static void dt_install_starters(void) {
   bool any = false;
-#ifdef __DT_SD_CAL__
-  // Without a card only the last slot saved survives: installing three starters
-  // would leave one and rewrite flash at every power-on
-  if (!caldata_sd_present()) return;
-#endif
   for (int k = 0; k < DT_STARTER_COUNT; k++) {
     const dt_starter_t *s = &dt_starters[k];
     const properties_t *p = get_properties(s->slot);
-#ifdef __DT_SD_CAL__
-    // Only headers are at hand, and no H ever had the DT-1.02 starters
-    bool stale = false;
-#else
     // A starter from DT-1.02 or earlier had OPEN and SHORT swapped: replace it
     bool stale = p && p->_reserved == DT_CAL_STARTER && p->_cal_data[CAL_SHORT][0][0] != s->e[2][0][0];
-#endif
     if (!stale && (dt_cal_slot_for(s->f0, s->f1) >= 0 || p != NULL)) continue;
     cal_frequency0 = s->f0;
     cal_frequency1 = s->f1;
@@ -780,6 +780,7 @@ static void dt_install_starters(void) {
   }
   if (any) { int sl = dt_any_cal_slot(); if (sl >= 0) load_properties(sl); }
 }
+#endif
 
 void dt_ui_enter(void) {
   U.active = true;

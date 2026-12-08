@@ -17,6 +17,9 @@ ifeq ($(USE_OPT),)
  ifeq ($(TARGET),F303)
 USE_OPT = -O2 -fno-inline-small-functions -ggdb -fomit-frame-pointer -falign-functions=16 --specs=nano.specs -fstack-usage -std=c11
 #USE_OPT+=-fstack-protector-strong
+ else ifeq ($(DT_H),1)
+# DipStick on the H: optimised for size to fit 116 KB (the hot paths stay -O2, below)
+USE_OPT = -Os -fno-inline-small-functions -ggdb -fomit-frame-pointer --specs=nano.specs -fstack-usage -std=c11
  else
 USE_OPT = -O2 -fno-inline-small-functions -ggdb -fomit-frame-pointer -falign-functions=16 --specs=nano.specs -fstack-usage -std=c11
  endif
@@ -295,6 +298,12 @@ ULIBS = -lm
 
 RULESPATH = $(CHIBIOS)/os/common/startup/ARMCMx/compilers/GCC
 include $(RULESPATH)/rules.mk
+
+ifeq ($(DT_H),1)
+# Speed where it counts: sample processing in the I2S interrupt, and drawing
+# (the H redraws in 1-row strips). COPT follows OPT, so this -O2 wins.
+$(OBJDIR)/dsp.o $(OBJDIR)/dt_gfx.o $(OBJDIR)/lcd.o: COPT += -O2
+endif
 
 flash: build/$(PROJECT).bin
 	dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D build/$(PROJECT).bin

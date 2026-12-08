@@ -71,7 +71,6 @@ static bool cal_sd_mount(void) {
   return f_mount(fs_volume, "", 1) == FR_OK;
 }
 
-bool caldata_sd_present(void) { return cal_sd_mount(); }
 
 static bool cal_sd_write(uint32_t id, const properties_t *p) {
   char name[20];

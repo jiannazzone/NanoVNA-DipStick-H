@@ -351,8 +351,14 @@ static void draw_dash(const dt_prim_t *p) {
 }
 
 // Circle outline: a ring of the given thickness, as one or two spans per row
+static int round_px(float x) {                       // floorf(x + 0.5f), without libm
+  x += 0.5f;
+  int i = (int)x;
+  return x < i ? i - 1 : i;
+}
+
 static void span(float xa, float xb, int y, dt_color_t c) {
-  int a = (int)floorf(xa + 0.5f), b = (int)floorf(xb + 0.5f);
+  int a = round_px(xa), b = round_px(xb);
   if (b <= a) b = a + 1;                               // never a gap in the ring
   fill(a, y, b - a, 1, c);
 }
@@ -365,9 +371,9 @@ static void draw_circle(const dt_prim_t *p) {
   for (int y = ya; y < yb; y++) {
     float dy = y + 0.5f - cy, d2 = dy * dy;
     if (d2 >= ro * ro) continue;
-    float xo = sqrtf(ro * ro - d2);
+    float xo = dt_sqrtf(ro * ro - d2);
     if (ri > 0 && d2 < ri * ri) {
-      float xi = sqrtf(ri * ri - d2);
+      float xi = dt_sqrtf(ri * ri - d2);
       span(cx - xo, cx - xi, y, p->c);
       span(cx + xi, cx + xo, y, p->c);
     } else

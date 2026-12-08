@@ -17,6 +17,22 @@
 #define DT_W 320
 #define DT_H 480
 
+// Math for DipStick's screens. On the H (no FPU, 116 KB of flash) libm's float
+// functions would add about 2 KB; the firmware's own (vna_math.c) are linked
+// already. Elsewhere, and in the simulator, libm.
+#ifdef NANOVNA_H_DT
+float vna_sqrtf(float x);
+float vna_atan2f(float y, float x);
+float vna_log10f_x_10(float x);
+#define dt_sqrtf(x)     vna_sqrtf(x)
+#define dt_atan2f(y, x) vna_atan2f(y, x)
+#define dt_log10f(x)    (0.1f * vna_log10f_x_10(x))
+#else
+#define dt_sqrtf(x)     sqrtf(x)
+#define dt_atan2f(y, x) atan2f(y, x)
+#define dt_log10f(x)    log10f(x)
+#endif
+
 typedef uint16_t dt_color_t;                 // standard RGB565
 #define DT_RGB(r, g, b) ((dt_color_t)((((r) & 0xF8) << 8) | (((g) & 0xFC) << 3) | ((b) >> 3)))
 

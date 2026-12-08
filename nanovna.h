@@ -1535,7 +1535,6 @@ const properties_t *get_properties(uint32_t id);
 #ifdef __DT_SD_CAL__
 void caldata_sd_enable(void);   // SPI and the card are up: calibrations may use it
 int  caldata_sd_sync(void);     // copy to the card what only flash has; slots on the card, -1 no card
-bool caldata_sd_present(void);
 #endif
 
 int config_save(void);
