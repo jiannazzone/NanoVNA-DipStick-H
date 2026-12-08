@@ -42,8 +42,9 @@ FONTS = [
 ]
 
 # The 2.8" NanoVNA-H (240 x 320 LCD; dt_gfx draws the 320 x 480 layout at 3/4
-# across, 2/3 down): the same fonts a little over 2/3 size, so they stay
-# readable. Same names, so dt_fonts_240.c replaces dt_fonts.c in that build.
+# across, 2/3 down): the display fonts a little over 2/3 size; the small and
+# body text near the H4's own size (11 and 12 px), so it stays easy to read.
+# Same names, so dt_fonts_240.c replaces dt_fonts.c in that build.
 FONTS_240 = [
     ('dt_font_huge',  700, 47, ' -.0123456789HI', True),   # 2/3: clears the label above
     ('dt_font_title', 700, 20, TITLE, True),

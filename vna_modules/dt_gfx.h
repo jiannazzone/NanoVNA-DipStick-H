@@ -103,4 +103,6 @@ void dt_gfx_usage(int *prims, int *points, int *text);
 #ifdef DT_GFX_PEAKS
 void dt_gfx_peaks(int *prims, int *points, int *text);   // largest over every frame rendered (tests)
 int  dt_gfx_overflow_frames(void);                        // frames that did not fit (tests)
+// Text drawn over other text in this frame: the first pair's strings in out, 0 if none (tests)
+int  dt_gfx_text_overlap(char *out, int len);
 #endif

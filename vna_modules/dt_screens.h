@@ -126,7 +126,8 @@ typedef struct {
   const char *kp_err;          // why the last entry was refused, or NULL
   // list screens (menu, bands, setup, settings)
   dt_item_t items[DT_LIST_MAX];
-  uint8_t n_items, sel, numbered;
+  uint8_t n_items, sel, numbered;   // sel 0xFF: a table, nothing to select
+  uint8_t top;                 // first row shown (lists scroll on the H)
   const char *note;            // description under the list
   // calibration
   uint8_t cal_step;            // 0 open, 1 short, 2 load
@@ -148,7 +149,12 @@ void dt_screen_build(const dt_model_t *m);
 
 // Layout constants shared with touch handling
 #define DT_STATUS_H   22
+// The soft keys: 36 px tall on the H4; on the H 48 layout px (32 on its LCD), easier to hit
+#if DT_SCALED
+#define DT_KEYS_Y     432
+#else
 #define DT_KEYS_Y     444
+#endif
 #define DT_KEYS_H     (DT_H - DT_KEYS_Y)
 #define DT_MENU_ROW_H 36
 #define DT_CHECK_ROW_H    29                              // Antenna Check detail rows
@@ -167,12 +173,23 @@ int dt_chart_hit(const dt_model_t *m, int x, int y);
 #define DT_KP_LEN     10
 #define DT_KP_MIN     10000                             // 10 kHz
 #define DT_KP_Y       128
+#if DT_SCALED
+#define DT_KP_ROW_H   73                                // clear of the H's taller keys
+#else
 #define DT_KP_ROW_H   76
+#endif
 // Key under a touch: '0'-'9', '.', '<' (backspace) or 0 for none
 char dt_kp_key_at(int x, int y);
 #define DT_KEY_DOWN   "\x01"
 #define DT_KEY_UP     "\x02"
 #define DT_LIST_ROW_H 38
+// The H: rows of a list you select from are two lines, the label and its value
+// below, tall enough to tap, and the list scrolls to keep the selection shown
+#define DT_ROW2_H     68                                // six rows above the keys
+// Row height of the model's list, and how many rows are shown from m->top.
+// Drawing and touch both use these, so a tap lands on the row drawn there.
+int dt_list_row_h(const dt_model_t *m);
+int dt_list_rows(const dt_model_t *m);
 // Which soft key a touch at x falls on (0..3), given the model's key layout
 // Star rating for a band's best SWR: 5 at 1.2 or lower, 4 to 1.5, 3 to 2.0,
 // 2 to 2.5, 1 to 3.0, 0 above 3

@@ -270,12 +270,15 @@ static void loop_once(void) {           // one pass of the firmware's main loop
   sim_now += 300;
 }
 static int peak_p, peak_pt, peak_tx;
+static void expect(const char *what, int ok);
 static void shot(const char *name) {
   int np, npt, ntx; dt_gfx_usage(&np, &npt, &ntx);
   printf("  list %-22s prims %3d points %4d text %4d\n", name, np, npt, ntx);
   if (np > peak_p) peak_p = np;
   if (npt > peak_pt) peak_pt = npt;
   if (ntx > peak_tx) peak_tx = ntx;
+  char why[120];
+  if (dt_gfx_text_overlap(why, sizeof why)) { char b[200]; snprintf(b, sizeof b, "%s: %s", name, why); expect(b, 0); }
   char path[256];
   snprintf(path, sizeof path, "out/%02d_%s.ppm", ++shot_n, name);   // screenshots go to ./out
   FILE *f = fopen(path, "wb"); fprintf(f, "P6 %d %d 255\n", DT_LCD_W, DT_LCD_H); fwrite(fb, 1, sizeof fb, f); fclose(f);
@@ -296,7 +299,13 @@ static void tap(int x, int y) {   // layout coordinates -> LCD portrait -> lands
   operation_requested |= OP_TOUCH; dt_ui_input(); loop_once();
 }
 static void key(int k) { dt_build_model(); int x = -1; for (int px = 0; px < 320; px++) if (dt_key_at(&M, px) == k) { x = px + 10; break; } tap(x, 460); }
-static void row(int i, int row_h) { tap(160, DT_STATUS_H + i * row_h + row_h / 2); }
+// Tap list row i, first scrolling it into view with the jog (the H's lists scroll)
+static void row(int i) {
+  dt_build_model();
+  for (int n = 0; n < 40 && (i < M.top || i >= M.top + dt_list_rows(&M)); n++) { jog(i < M.top ? -1 : 1); dt_build_model(); }
+  int rh = dt_list_row_h(&M);
+  tap(160, DT_STATUS_H + (i - M.top) * rh + rh / 2);
+}
 
 int main(void) {
   printf("1. First power-on, nothing calibrated\n");
@@ -529,7 +538,7 @@ int main(void) {
   key(0); expect("GROUP -> VHF/UHF, 2m etc scanned with slot 1", U.multi_group == 1 && U.multi_state[1] == 1);
   shot("multi_vhf");
   key(0); key(0); key(0); expect("GROUP wraps to HF", U.multi_group == 0);
-  row(3, DT_LIST_ROW_H); expect_view(V_CHECK, -1); expect("tapping 40m opens it", dt_band == 3);
+  row(3); expect_view(V_CHECK, -1); expect("tapping 40m opens it", dt_band == 3);
   n_res = 1; res[0] = (typeof(res[0])){14.05e6, 60, 12};
 
   printf("8. A band with no calibration goes to calibration\n");
@@ -725,6 +734,18 @@ int main(void) {
   { int b = dt_band; dt_band = 18; U.chart = DT_CHART_RX; dt_go(V_CHART, 0); DT_CFG_FLAGS |= DT_FLAG_Z75;
     current_props._reserved = DT_CAL_STARTER; dt_render(); shot("status_busiest");
     DT_CFG_FLAGS &= ~DT_FLAG_Z75; current_props._reserved = 0; dt_band = b; }
+  { // Every band's name in the status bar, uncalibrated, 50 and 75 ohm: no text drawn over other text
+    int b = dt_band, bad = 0; char why[120];
+    for (int z = 0; z < 2; z++)
+      for (int bi = 0; bi < DT_BAND_COUNT; bi++)
+        for (int v = 0; v < 4; v++) {
+          dt_band = bi; DT_CFG_FLAGS = z ? (DT_CFG_FLAGS | DT_FLAG_Z75) : (DT_CFG_FLAGS & ~DT_FLAG_Z75);
+          if (v == 0) dt_go(V_CHECK, 0); else { U.chart = v - 1; dt_go(V_CHART, 0); }
+          dt_render();
+          if (dt_gfx_text_overlap(why, sizeof why) && ++bad) printf("     %s %s: %s\n", view_name[U.view], dt_bands[bi].name, why);
+        }
+    expect("status bar fits with every band, 50 and 75 ohm", !bad);
+    DT_CFG_FLAGS &= ~DT_FLAG_Z75; dt_band = b; }
 
   printf("11d. Holding the jog keeps moving\n");
   dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once();
@@ -744,11 +765,13 @@ int main(void) {
 
   printf("12. Touch: menu rows and soft keys\n");
   dt_go(V_MENU, 0); loop_once();
-  row(M_SETTINGS, DT_MENU_ROW_H); expect_view(V_SETTINGS, 0);
+  row(M_SETTINGS); expect_view(V_SETTINGS, 0);
   key(2); expect_view(V_MENU, M_SETTINGS);
   key(1); expect("DOWN wraps to top", U.sel == M_CHECK);
   key(0); expect("UP wraps to bottom", U.sel == M_SETTINGS);
-  tap(160, DT_STATUS_H + M_COUNT * DT_MENU_ROW_H + 20); expect("tap below the list does nothing", U.view == V_MENU);
+  dt_build_model();
+  { int below = DT_STATUS_H + dt_list_rows(&M) * dt_list_row_h(&M);   // under the last row shown, above the keys
+    if (below < DT_KEYS_Y - 1) { tap(160, (below + DT_KEYS_Y) / 2); expect("tap below the list does nothing", U.view == V_MENU); } }
 
   printf("13. Long-press back from every screen\n");
   dt_band = 5;                                     // a band is in use

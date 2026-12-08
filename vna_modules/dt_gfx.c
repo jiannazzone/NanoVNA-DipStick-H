@@ -4,6 +4,9 @@
  */
 #include <string.h>
 #include <math.h>
+#ifdef DT_GFX_PEAKS
+#include <stdio.h>
+#endif
 #include "dt_gfx.h"
 
 #ifndef DT_MAX_PRIMS
@@ -500,3 +503,45 @@ void dt_gfx_render(int y0, int y1, uint16_t *buf, int buf_pixels, dt_flush_t flu
     flush(band_y, band_h, buf);
   }
 }
+
+#ifdef DT_GFX_PEAKS
+// The ink of a text primitive: the box its glyphs cover, in LCD pixels
+static void text_ink(const dt_prim_t *p, int *x0, int *y0, int *x1, int *y1) {
+  const dt_font_t *f = fonts[p->f];
+  int x = p->x;
+  *x0 = *y0 = 1 << 14; *x1 = *y1 = -(1 << 14);
+  for (int n = 0; n < p->b && p->u.s[n]; n++) {
+    const dt_glyph_t *g = glyph(f, (uint8_t)p->u.s[n]);
+    if (!g) continue;
+    if (g->w && g->h) {
+      if (x + g->xo < *x0) *x0 = x + g->xo;
+      if (x + g->xo + g->w > *x1) *x1 = x + g->xo + g->w;
+      if (p->y + g->yo < *y0) *y0 = p->y + g->yo;
+      if (p->y + g->yo + g->h > *y1) *y1 = p->y + g->yo + g->h;
+    }
+    x += g->adv;
+  }
+}
+
+int dt_gfx_text_overlap(char *out, int len) {
+  for (int i = 0; i < n_prims; i++) {
+    if (prims[i].type != P_TEXT) continue;
+    int a0, b0, a1, b1;
+    text_ink(&prims[i], &a0, &b0, &a1, &b1);
+    for (int j = i + 1; j < n_prims; j++) {
+      if (prims[j].type != P_TEXT) continue;
+      int c0, d0, c1, d1;
+      text_ink(&prims[j], &c0, &d0, &c1, &d1);
+      bool hidden = false;                       // under a box drawn between them (it is covered)
+      for (int k = i + 1; k < j && !hidden; k++)
+        hidden = prims[k].type == P_RECT && prims[k].x <= a0 && prims[k].y <= b0 &&
+                 prims[k].x + prims[k].w >= a1 && prims[k].y + prims[k].h >= b1;
+      if (!hidden && a0 < c1 && c0 < a1 && b0 < d1 && d0 < b1) {
+        snprintf(out, len, "\"%.*s\" overlaps \"%.*s\"", prims[i].b, prims[i].u.s, prims[j].b, prims[j].u.s);
+        return 1;
+      }
+    }
+  }
+  return 0;
+}
+#endif

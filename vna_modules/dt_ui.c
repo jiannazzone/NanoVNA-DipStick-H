@@ -104,6 +104,7 @@ static struct {
   uint8_t chart, mk, mk_set;           // chart type, marker sample, marker placed by the user
   uint8_t help_from, help_sel;         // the screen a help page was opened from
   uint8_t dfu_armed;                   // Settings > Firmware update pressed once
+  uint8_t list_top;                    // first list row shown (the H's lists scroll)
   // cable check
   uint8_t cab_busy, cab_nocal;
   dt_cable_t cab;
@@ -192,6 +193,7 @@ static void dt_go(uint8_t view, uint8_t sel) {
   if (U.view == V_TUNE && view != V_TUNE && view != V_KEYPAD && view != V_HELP) dt_tune_leave();   // keypad and help stay in Tune Mode
   U.view = view;
   U.sel = sel;
+  U.list_top = 0;                                  // dt_build_model scrolls to the selection
   U.dirty = true;
 }
 
@@ -676,6 +678,14 @@ static void dt_build_model(void) {
     else   dt_set_keys("BACK", NULL, NULL, NULL);
     break;
   }
+  }
+  // A list longer than the screen scrolls just enough to show the selection
+  if (M.n_items && M.sel < M.n_items) {
+    int shown = dt_list_rows(&M);
+    if (U.list_top > M.sel) U.list_top = M.sel;
+    if (U.list_top + shown <= M.sel) U.list_top = M.sel - shown + 1;
+    if (U.list_top > M.n_items - shown) U.list_top = M.n_items - shown;
+    M.top = U.list_top;
   }
 }
 
@@ -1519,10 +1529,10 @@ static void dt_touch(int lx, int ly) {
     if (k >= 0) dt_key(k);
     return;
   }
-  int row_h = U.view == V_MENU ? DT_MENU_ROW_H : DT_LIST_ROW_H;
   if (dt_list_len() && y >= DT_STATUS_H) {
-    int i = (y - DT_STATUS_H) / row_h;
-    if (i < dt_list_len()) { U.sel = i; dt_select(); }
+    dt_build_model();                              // the rows as drawn: height, first shown
+    int r = (y - DT_STATUS_H) / dt_list_row_h(&M);
+    if (r < dt_list_rows(&M) && M.top + r < dt_list_len()) { U.sel = M.top + r; dt_select(); }
     return;
   }
   if (U.view == V_CHECK && y < DT_STATUS_H + 100) dt_go(V_MENU, M_CHECK);   // tap the SWR to open the menu

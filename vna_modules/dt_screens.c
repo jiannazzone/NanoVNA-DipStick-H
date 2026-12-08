@@ -80,6 +80,14 @@ char *dt_fmt_freq(char *p, uint32_t hz) {
 //------------------------------------------------------------------------------
 static const dt_theme_t *T;
 
+// Small text set in stacked lines: the H's small font is relatively bigger, so
+// its lines sit further apart (layout px from one line's top to the next)
+#if DT_SCALED
+#define SMALL_LH 18
+#else
+#define SMALL_LH 15
+#endif
+
 static void status_bar(const dt_model_t *m) {
   char buf[8];
   int x = 0, h = DT_STATUS_H;
@@ -89,17 +97,27 @@ static void status_bar(const dt_model_t *m) {
 #else
   enum { PAD = 12, TPAD = 14 };
 #endif
-  dt_rect(0, 0, 26, h - 1, T->accent);
-  dt_text(13, 4, &dt_font_bodyb, T->on_accent, DT_CENTER, "DT");
-  x = 26;
+  const char *band = m->band;
   // Where the right side cells (below) will start: on the H's smaller LCD a full
   // bar has no room for the "?" box, which then gives way (the title still opens help)
   int room = DT_W;
   if (m->battery >= 0) { char *e = dt_fmt_uint(buf, m->battery); e[0] = '%'; e[1] = 0; room -= dt_text_width(&dt_font_small, buf) + PAD; }
   if (m->z75) room -= dt_text_width(&dt_font_small, "75 " OHM) + PAD;
   if (m->cal >= 0) room -= dt_text_width(&dt_font_small, m->cal == 2 ? "STARTER" : m->cal ? "CAL OK" : "NO CAL") + PAD;
-  if (m->band) room -= dt_text_width(&dt_font_small, m->band) + PAD;
+  if (band) room -= dt_text_width(&dt_font_small, band) + PAD;
   int w = dt_text_width(&dt_font_small, m->title) + TPAD;
+  bool badge = true;
+#if DT_SCALED
+  // Still too little room for the title: the band goes first (the screen shows
+  // it too), then the DT badge
+  if (band && 26 + w > room) { room += dt_text_width(&dt_font_small, band) + PAD; band = NULL; }
+  if (26 + w > room) badge = false;
+#endif
+  if (badge) {
+    dt_rect(0, 0, 26, h - 1, T->accent);
+    dt_text(13, 4, &dt_font_bodyb, T->on_accent, DT_CENTER, "DT");
+    x = 26;
+  }
   dt_text(x + TPAD / 2, 5, &dt_font_small, T->accent_text, DT_LEFT, m->title);
   if (m->help && x + w + 17 <= room) {                // "?" in a box: tap the title for help
     int hx = x + w - 2;
@@ -130,10 +148,10 @@ static void status_bar(const dt_model_t *m) {
     dt_text(r + PAD / 2, 5, &dt_font_small, m->cal == 1 ? T->text : T->warn, DT_LEFT, s);
     dt_vline(r, 0, h, 1, T->border);
   }
-  if (m->band) {
-    w = dt_text_width(&dt_font_small, m->band) + PAD;
+  if (band) {
+    w = dt_text_width(&dt_font_small, band) + PAD;
     r -= w;
-    dt_text(r + PAD / 2, 5, &dt_font_small, T->text, DT_LEFT, m->band);
+    dt_text(r + PAD / 2, 5, &dt_font_small, T->text, DT_LEFT, band);
     dt_vline(r, 0, h, 1, T->border);
   }
   dt_hline(0, h - 1, DT_W, 1, T->border);
@@ -182,7 +200,11 @@ static void soft_keys(const dt_model_t *m) {
     dt_color_t c = main ? T->on_accent : T->accent_text;
     if (m->keys[k][0] == DT_KEY_DOWN[0])    tri_down(x + w / 2, DT_KEYS_Y + DT_KEYS_H / 2, 9, c);
     else if (m->keys[k][0] == DT_KEY_UP[0]) tri_up(x + w / 2, DT_KEYS_Y + DT_KEYS_H / 2, 9, c);
+#if DT_SCALED
+    else dt_text(x + w / 2, DT_KEYS_Y + (DT_KEYS_H - 13) / 2, &dt_font_bodyb, c, DT_CENTER, m->keys[k]);
+#else
     else dt_text(x + w / 2, DT_KEYS_Y + 11, &dt_font_bodyb, c, DT_CENTER, m->keys[k]);
+#endif
   }
 }
 
@@ -274,39 +296,68 @@ static int stars(int x_right, int y, const dt_font_t *f, int n) {
   return dt_text_width(f, five);
 }
 
-static void build_list(const dt_model_t *m, int row_h) {
-  int y = DT_STATUS_H;
-  // Lists don't scroll: if this one would run under the keys, tighten the rows
+int dt_list_row_h(const dt_model_t *m) {
+#if DT_SCALED
+  if (m->sel != 0xFF) return DT_ROW2_H;
+#endif
+  int row_h = m->screen == DT_SCR_MENU ? DT_MENU_ROW_H : DT_LIST_ROW_H;
+  // A list that doesn't scroll: if it would run under the keys, tighten the rows
   // (12 rows still leave 35 px each, room for the 25 px big text)
   if (m->n_items * row_h > DT_KEYS_Y - DT_STATUS_H) row_h = (DT_KEYS_Y - DT_STATUS_H) / m->n_items;
+  return row_h;
+}
+
+int dt_list_rows(const dt_model_t *m) {
+  int n = (DT_KEYS_Y - DT_STATUS_H) / dt_list_row_h(m);
+  return n < m->n_items ? n : m->n_items;
+}
+
+static void build_list(const dt_model_t *m) {
+  int row_h = dt_list_row_h(m), shown = dt_list_rows(m), top = m->top;
+  if (top > m->n_items - shown) top = m->n_items - shown;
+  bool two = DT_SCALED && m->sel != 0xFF;          // two-line rows (the H)
+  int y = DT_STATUS_H;
   char num[4];
-  for (int i = 0; i < m->n_items; i++, y += row_h) {
+  for (int i = top; i < top + shown; i++, y += row_h) {
     const dt_item_t *it = &m->items[i];
     bool sel = (i == m->sel);
     if (sel) highlight(y, row_h, T->accent);
     else dt_hline(0, y + row_h - 1, DT_W, 1, T->rule);
+    // Two lines: the label 12 px down, the value under it; one line: centred
+    int ly = two && it->value ? y + 12 : y + (row_h - dt_font_big.height) / 2;
     int x = 18;
     if (m->numbered) {
       char *e = dt_fmt_uint(num, i + 1);
       if (i + 1 < 10) { num[1] = num[0]; num[0] = '0'; num[2] = 0; (void)e; }
-      dt_text(x, y + (row_h - dt_font_small.height) / 2, &dt_font_small, T->muted, DT_LEFT, dt_strdup(num));
+      dt_text(x, two ? ly + 5 : y + (row_h - dt_font_small.height) / 2, &dt_font_small, T->muted, DT_LEFT, dt_strdup(num));
 #if DT_SCALED
       x += dt_text_width(&dt_font_small, "00") + 8;   // the H's number font is relatively bigger
 #else
       x += 22;
 #endif
     }
-    dt_text(x, y + (row_h - dt_font_big.height) / 2, &dt_font_big, sel ? T->accent_text : T->text, DT_LEFT, it->label);
+    dt_text(x, ly, &dt_font_big, sel ? T->accent_text : T->text, DT_LEFT, it->label);
     int r = DT_W - 14;
     if (sel) { tri_right(r - 4, y + row_h / 2, 6, T->accent_text); r -= 16; }
     if (it->value) {
       dt_color_t vc = it->value_good ? T->good : it->value_warn ? T->warn : (sel ? T->accent_text : T->muted);
-      dt_text(r, y + (row_h - dt_font_small.height) / 2, &dt_font_small, vc, DT_RIGHT, it->value);
-      if (it->stars) stars(r - dt_text_width(&dt_font_small, it->value) - 10, y + (row_h - dt_font_star16.height) / 2, &dt_font_star16, it->stars);
+      if (two) {                                   // under the label: stars, then the value
+        int vx = x, vy = ly + 31;
+        if (it->stars) vx += stars(x + dt_text_width(&dt_font_star16, "\x84\x84\x84\x84\x84"), vy - 3, &dt_font_star16, it->stars) + 8;
+        dt_text(vx, vy, &dt_font_small, vc, DT_LEFT, it->value);
+      } else {
+        dt_text(r, y + (row_h - dt_font_small.height) / 2, &dt_font_small, vc, DT_RIGHT, it->value);
+        if (it->stars) stars(r - dt_text_width(&dt_font_small, it->value) - 10, y + (row_h - dt_font_star16.height) / 2, &dt_font_star16, it->stars);
+      }
     }
   }
-  // The note only if all of it fits above the keys (long lists leave no room)
-  if (m->note && y + 18 + 18 * wrap_lines(DT_W - 36, &dt_font_body, m->note) <= DT_KEYS_Y - 4) {
+  if (shown < m->n_items) {                        // scrollbar: where the rows shown sit in the list
+    int ty = DT_STATUS_H + 2, th = shown * row_h - 4;
+    dt_rect(DT_W - 5, ty, 3, th, T->rule);
+    dt_rect(DT_W - 5, ty + th * top / m->n_items, 3, th * shown / m->n_items, T->muted);
+  }
+  // The note only if the whole list and all of the note fit above the keys
+  if (m->note && shown == m->n_items && y + 18 + 18 * wrap_lines(DT_W - 36, &dt_font_body, m->note) <= DT_KEYS_Y - 4) {
     int ny = y + 10;
     dt_hline(14, ny, DT_W - 28, 1, T->rule);
     wrap(18, ny + 8, DT_W - 36, &dt_font_body, T->para, m->note, 18);
@@ -319,7 +370,11 @@ static void build_list(const dt_model_t *m, int row_h) {
 #define G_X 12
 #define G_Y 322
 #define G_W 296
+#if DT_SCALED
+#define G_H 88                                       // the H: room for its taller keys
+#else
 #define G_H 100
+#endif
 
 static int graph_x(const dt_model_t *m, uint32_t f) {
   if (m->f1 <= m->f0) return G_X;
@@ -415,12 +470,12 @@ static void build_check(const dt_model_t *m) {
     if (!dir)    { check_mark(16, y + ah / 2 - 7, 14, 3, T->good); tx = 40; }
     dt_text(tx, y + (ah - dt_font_big.height) / 2, &dt_font_big, dir ? T->accent_text : T->good, DT_LEFT, dt_strdup(line));
     if (m->flags & (DTM_DIP_BELOW | DTM_DIP_ABOVE)) {
-      dt_text(DT_W - 14, y + 7, &dt_font_small, T->muted, DT_RIGHT, "dip is outside");
+      dt_text(DT_W - 14, y + 22 - SMALL_LH, &dt_font_small, T->muted, DT_RIGHT, "dip is outside");
       dt_text(DT_W - 14, y + 21, &dt_font_small, T->muted, DT_RIGHT, "the sweep");
     } else if (dir) {
       uint32_t diff = m->f_dip > m->target ? m->f_dip - m->target : m->target - m->f_dip;
       char *p = cat(b2, "dip is "); dt_fmt_freq(p, diff);
-      dt_text(DT_W - 14, y + 7, &dt_font_small, T->muted, DT_RIGHT, dt_strdup(b2));
+      dt_text(DT_W - 14, y + 22 - SMALL_LH, &dt_font_small, T->muted, DT_RIGHT, dt_strdup(b2));
       dt_text(DT_W - 14, y + 21, &dt_font_small, T->muted, DT_RIGHT, dir < 0 ? "below target" : "above target");
     }
   } else if (ok) {
@@ -572,7 +627,7 @@ static void build_tune(const dt_model_t *m) {
     dt_text(18, y, &dt_font_bodyb, T->warn, DT_LEFT, "NOT CALIBRATED HERE");
     dt_text(18, y + 18, &dt_font_small, T->muted, DT_LEFT, "No calibration covers this frequency.");
   } else
-    wrap(18, y, DT_W - 36, &dt_font_small, T->para, "FREQ or tap the frequency to type one. Jog or " MINUS " / + moves it, STEP sets the step. White line: best SWR seen.", 15);
+    wrap(18, y, DT_W - 36, &dt_font_small, T->para, "FREQ or tap the frequency to type one. Jog or " MINUS " / + moves it, STEP sets the step. White line: best SWR seen.", SMALL_LH);
 }
 
 static const char *const cal_part[3] = {"OPEN", "SHORT", "LOAD"};
@@ -586,7 +641,7 @@ static void port_arrow(void) {
   dt_rect(53, 0, 16, 9, T->border);
   dt_rect(57, 9, 8, 5, T->border);
   dt_text(61, 20, &dt_font_small, T->muted, DT_CENTER, "PORT 2");
-  dt_text(61, 34, &dt_font_small, T->muted, DT_CENTER, "not used");
+  dt_text(61, 20 + SMALL_LH - 1, &dt_font_small, T->muted, DT_CENTER, "not used");
 }
 
 static void cal_header(const dt_model_t *m, int y, const char *right) {
@@ -712,13 +767,19 @@ static void build_about(const dt_model_t *m) {
   dt_text(48, 60, &dt_font_big, T->on_accent, DT_CENTER, "DT");
   dt_text(92, 46, &dt_font_title, T->strong, DT_LEFT, "Dude Tested");
   dt_text(92, 82, &dt_font_body, T->muted, DT_LEFT, m->version ? m->version : "");
+#if DT_SCALED
+  int y = 106;                                       // the H: 20 px tighter, for its taller keys
+  dt_hline(0, y, DT_W, 1, T->border);
+  y += 4;
+#else
   int y = 120;
   dt_hline(0, y, DT_W, 1, T->border);
   y += 10;
+#endif
   y += wrap(18, y, DT_W - 36, &dt_font_body, T->para,
             "Free and open source (GPL). Built on NanoVNA-D by DiSlord, from the original NanoVNA by edy555.", 18) + 8;
   y += wrap(18, y, DT_W - 36, &dt_font_small, T->muted,
-            "Text: Atkinson Hyperlegible, Braille Institute (SIL OFL). Presets: ideas from NanoAnalyzer by pcpackrat.", 15) + 10;
+            "Text: Atkinson Hyperlegible, Braille Institute (SIL OFL). Presets: ideas from NanoAnalyzer by pcpackrat.", SMALL_LH) + 10;
   dt_text(DT_W / 2, y, &dt_font_body, T->strong, DT_CENTER, "Enjoying DipStick? Scan to say thanks:");
   y += 22;
   const int scale = 4, side = (dt_qr_coffee.n + 4) * scale, gap = (DT_W - 2 * side) / 3;
@@ -802,7 +863,9 @@ static void chart_frame(const dt_model_t *m) {
     dt_rect(bx0, y0, bx1 - bx0, h, T->band_fill);
     dt_vline(bx0, y0, h, 1, T->accent);
     dt_vline(bx1, y0, h, 1, T->accent);
-    if (m->band) dt_text(bx0 + 4, y0 + 3, &dt_font_small, T->accent_text, DT_LEFT, m->band);
+    // Clear of the SWR scale's top value, which sits in the frame's top-left corner
+    int lx = bx0 + 4 < x0 + 28 ? x0 + 28 : bx0 + 4;
+    if (m->band) dt_text(lx, y0 + 3, &dt_font_small, T->accent_text, DT_LEFT, m->band);
   }
   dt_frame(x0, y0, w, h, 1, T->border);
   char b[16];
@@ -836,7 +899,8 @@ static void build_swr_chart(const dt_model_t *m) {
   int y0 = DT_CHART_PY;
   #define SY(v) swr_chart_y(v, top)
   for (int g = 2; g < top; g += top > 5 ? 2 : 1) {
-    if (g != 2) dt_hline(DT_CHART_PX, SY(g), DT_CHART_PW, 1, T->rule);
+    if (g == 2) continue;                          // labelled 2:1, below
+    dt_hline(DT_CHART_PX, SY(g), DT_CHART_PW, 1, T->rule);
     char b[4] = {(char)('0' + g), 0};
     dt_text(DT_CHART_PX + 4, SY(g) - 13, &dt_font_small, T->muted, DT_LEFT, dt_strdup(b));
   }
@@ -1071,8 +1135,8 @@ void dt_screen_build(const dt_model_t *m) {
   T = &dt_themes[m->theme < DT_THEME_COUNT ? m->theme : 0];
   dt_gfx_begin(T->bg);
   switch (m->screen) {
-    case DT_SCR_MENU:     status_bar(m); build_list(m, DT_MENU_ROW_H); soft_keys(m); break;
-    case DT_SCR_LIST:     status_bar(m); build_list(m, DT_LIST_ROW_H); soft_keys(m); break;
+    case DT_SCR_MENU:     status_bar(m); build_list(m); soft_keys(m); break;
+    case DT_SCR_LIST:     status_bar(m); build_list(m); soft_keys(m); break;
     case DT_SCR_CHECK:    status_bar(m); build_check(m); soft_keys(m); break;
     case DT_SCR_CAL_STEP: build_cal_step(m); break;
     case DT_SCR_CAL_DONE: build_cal_done(m); break;
