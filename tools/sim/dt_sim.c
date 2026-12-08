@@ -753,7 +753,8 @@ int main(void) {
   printf("13. Long-press back from every screen\n");
   dt_band = 5;                                     // a band is in use
   int views[] = {V_CHECK, V_MULTI, V_GROUPS, V_BANDS, V_CAL_SETUP, V_CAL_STEP, V_CAL_DONE, V_SETTINGS, V_ABOUT, V_SAVED, V_TUNE, V_CHART};
-  int expect_after[] = {V_MENU, V_MENU, V_CHECK, V_GROUPS, V_MENU, V_CAL_SETUP, V_MENU, V_MENU, V_SETTINGS, V_MENU, V_MENU};
+  int expect_after[] = {V_MENU, V_MENU, V_CHECK, V_GROUPS, V_MENU, V_CAL_SETUP, V_MENU, V_MENU, V_SETTINGS, V_MENU, V_MENU, V_MENU};
+  _Static_assert(sizeof views == sizeof expect_after, "one expected screen per screen");
   for (unsigned i = 0; i < sizeof views / sizeof views[0]; i++) {
     dt_go(views[i], 0); long_push();
     char b[64]; snprintf(b, sizeof b, "%s -> %s", view_name[views[i]], view_name[expect_after[i]]);
