@@ -1,0 +1,81 @@
+# Builds the NanoVNA-H firmware and publishes it with the web flasher
+# (flasher/) on GitHub Pages.
+name: Web flasher
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ARM_GCC: 15.2.rel1
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache the ARM toolchain
+        id: gcc
+        uses: actions/cache@v6
+        with:
+          path: ~/arm-gcc
+          key: arm-gnu-toolchain-${{ env.ARM_GCC }}-x86_64
+
+      - name: Install the ARM toolchain
+        if: steps.gcc.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/arm-gcc
+          curl -fsSL "https://developer.arm.com/-/media/Files/downloads/gnu/$ARM_GCC/binrel/arm-gnu-toolchain-$ARM_GCC-x86_64-arm-none-eabi.tar.xz" \
+            | tar -xJ --strip-components=1 -C ~/arm-gcc
+
+      - run: echo "$HOME/arm-gcc/bin" >> "$GITHUB_PATH"
+
+      - name: Test the flasher
+        run: node flasher/test/dfuse.test.mjs
+
+      - name: Build the NanoVNA-H firmware
+        run: make DT_H=1 VERSION="DT-H-${GITHUB_SHA::7}" -j"$(nproc)"
+
+      - name: Assemble the site
+        run: |
+          mkdir -p _site/firmware
+          cp flasher/index.html flasher/app.js flasher/dfuse.js flasher/style.css _site/
+          cp build/H-DT.bin _site/firmware/NanoVNA-H_DipStick.bin
+          DT=$(grep -o 'M.version = "DT-[0-9.]*' vna_modules/dt_ui.c | grep -o 'DT-[0-9.]*')
+          python3 - "$DT" <<'EOF'
+          import json, os, sys, hashlib, datetime
+          b = open('_site/firmware/NanoVNA-H_DipStick.bin', 'rb').read()
+          sha = os.environ['GITHUB_SHA']
+          json.dump({
+              'version': f'DipStick {sys.argv[1]} for NanoVNA-H',
+              'file': 'NanoVNA-H_DipStick.bin',
+              'size': len(b),
+              'sha256': hashlib.sha256(b).hexdigest(),
+              'commit': sha,
+              'commit_url': f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/commit/{sha}",
+              'date': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
+          }, open('_site/firmware/manifest.json', 'w'), indent=2)
+          EOF
+          cat _site/firmware/manifest.json
+
+      - uses: actions/upload-pages-artifact@v5
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

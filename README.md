@@ -103,7 +103,10 @@ flash and 16 KB of RAM:
 - There is no Firmware update item in Settings. To flash, hold the jog
   button in while switching on (the screen stays dark).
 
-Build it with `make DT_H=1` (gives `build/H-DT.bin`) and flash it with:
+The easiest way to install it is the web flasher, in Chrome or Edge:
+**https://jiannazzone.github.io/NanoVNA-DipStick-H/**. It builds from `main`.
+
+Or build it with `make DT_H=1` (gives `build/H-DT.bin`) and flash it with:
 ```
 dfu-util -d 0483:df11 -a 0 -s 0x08000000 -D build/H-DT.bin
 ```

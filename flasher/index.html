@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DipStick for the NanoVNA-H: web flasher</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1>DipStick for the 2.8" NanoVNA-H</h1>
+    <p class="lede">Install the firmware from this page over USB. Nothing to download or install.
+      Works in Chrome, Edge or Opera on a computer.</p>
+  </header>
+
+  <p id="unsupported" class="status bad" hidden>This browser can't talk to USB devices. Open this page in
+    Chrome, Edge or Opera on a computer (not a phone).</p>
+
+  <section class="card">
+    <h2>Firmware</h2>
+    <p id="fw" class="fw">Loading…</p>
+    <details class="own-file">
+      <summary>Use a .bin file instead</summary>
+      <input type="file" id="file" accept=".bin">
+    </details>
+  </section>
+
+  <ol class="steps">
+    <li>
+      <h2>Put the H in update mode</h2>
+      <p>Switch it off. Hold the jog switch <em>in</em>, switch it on, then let go. The screen stays dark.
+        Connect it to this computer with USB.</p>
+    </li>
+    <li>
+      <h2>Connect</h2>
+      <p>Choose <strong>DFU in FS Mode</strong> (or <strong>STM32 BOOTLOADER</strong>) in the list that opens.</p>
+      <button id="connect">Connect</button>
+      <span id="device" class="device">Not connected</span>
+    </li>
+    <li>
+      <h2>Flash</h2>
+      <label class="check"><input type="checkbox" id="erase-all" checked>
+        Erase settings and calibrations</label>
+      <p class="hint">Leave this on when coming from other firmware. Turn it off only to update DipStick-H to a
+        newer DipStick-H. Calibrations backed up to the SD card can be put back with
+        Settings → Restore from SD.</p>
+      <button id="flash" class="primary" disabled>Flash</button>
+      <div class="progress"><div id="bar"></div></div>
+      <p id="phase" class="phase"></p>
+    </li>
+    <li>
+      <h2>Restart</h2>
+      <p>Switch the H off and on. After erasing, run Settings → Touch calibration first.</p>
+    </li>
+  </ol>
+
+  <p id="status" class="status"></p>
+
+  <details class="logbox">
+    <summary>Log</summary>
+    <pre id="log"></pre>
+  </details>
+
+  <footer>
+    <p><strong>Windows:</strong> if Connect lists nothing, the bootloader needs the WinUSB driver: run
+      <a href="https://zadig.akeo.ie/">Zadig</a> with the H in update mode, pick “STM32 BOOTLOADER”,
+      and install WinUSB.</p>
+    <p>Flashing replaces the firmware on the H. You can always go back: put it in update mode and flash any
+      NanoVNA-H firmware. <a href="https://github.com/jiannazzone/NanoVNA-DipStick-H">Source and README</a> ·
+      based on <a href="https://github.com/HamRadioDude/NanoVNA-DipStick">DipStick</a> and NanoVNA-D (GPL v3).</p>
+  </footer>
+</main>
+</body>
+</html>
