@@ -32,19 +32,25 @@ export class DfuSe {
     const d = this.dev;
     await d.open();
     if (!d.configuration) await d.selectConfiguration(1);
+    // The alternates' names carry the memory layout. Browsers don't always
+    // pass them on (Chrome on macOS doesn't), so read them from the device.
+    const desc = await this.readDescriptors();
     const alts = [];
     for (const i of d.configuration.interfaces)
       for (const a of i.alternates)
-        if (a.interfaceClass === 0xfe && a.interfaceSubclass === 0x01) alts.push({ i: i.interfaceNumber, a });
-    const pick = alts.find(x => /internal flash/i.test(x.a.interfaceName || '')) || alts[0];
+        if (a.interfaceClass === 0xfe && a.interfaceSubclass === 0x01) {
+          const sd = desc.alts.find(x => x.intf === i.interfaceNumber && x.alt === a.alternateSetting);
+          const name = a.interfaceName || (sd && sd.iInterface ? await this.readString(sd.iInterface) : '');
+          alts.push({ intf: i.interfaceNumber, alt: a.alternateSetting, name });
+        }
+    const pick = alts.find(x => /internal flash/i.test(x.name)) || alts.find(x => x.alt === 0) || alts[0];
     if (!pick) throw new Error('This USB device is not in DFU mode.');
-    const alt = pick.a;
-    this.intf = pick.i;
+    this.intf = pick.intf;
     await d.claimInterface(this.intf);
-    await d.selectAlternateInterface(this.intf, alt.alternateSetting);
-    this.layout = parseLayout(alt.interfaceName);
-    this.xfer = (await this.readTransferSize()) || this.xfer;
-    this.log(`DFU interface ${this.intf}: ${alt.interfaceName || '(no name)'}, ${this.xfer}-byte blocks`);
+    await d.selectAlternateInterface(this.intf, pick.alt);
+    this.layout = parseLayout(pick.name);
+    this.xfer = desc.xfer || this.xfer;
+    this.log(`DFU interface ${this.intf} alt ${pick.alt}: ${pick.name || '(no name)'}, ${this.xfer}-byte blocks`);
     await this.toIdle();
   }
 
@@ -52,16 +58,32 @@ export class DfuSe {
     try { await this.dev.close(); } catch (e) { /* already gone */ }
   }
 
-  // wTransferSize from the DFU functional descriptor (type 0x21)
-  async readTransferSize() {
+  // From the configuration descriptor: each alternate's name string index,
+  // and wTransferSize from the DFU functional descriptor (type 0x21).
+  async readDescriptors() {
+    const out = { alts: [], xfer: 0 };
     try {
       const r = await this.dev.controlTransferIn(
-        { requestType: 'standard', recipient: 'device', request: 6, value: 0x0200, index: 0 }, 512);
+        { requestType: 'standard', recipient: 'device', request: 6, value: 0x0200, index: 0 }, 1024);
       const b = new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength);
-      for (let i = 0; i + 1 < b.length && b[i] > 0; i += b[i])
-        if (b[i + 1] === 0x21 && b[i] >= 7) return b[i + 5] | (b[i + 6] << 8);
-    } catch (e) { /* fall back to the default */ }
-    return 0;
+      for (let i = 0; i + 1 < b.length && b[i] > 0; i += b[i]) {
+        if (b[i + 1] === 0x04 && b[i] >= 9) out.alts.push({ intf: b[i + 2], alt: b[i + 3], iInterface: b[i + 8] });
+        if (b[i + 1] === 0x21 && b[i] >= 7) out.xfer = b[i + 5] | (b[i + 6] << 8);
+      }
+    } catch (e) { this.log('Could not read the configuration descriptor: ' + e.message); }
+    return out;
+  }
+
+  // A string descriptor (UTF-16LE), US English
+  async readString(index) {
+    try {
+      const r = await this.dev.controlTransferIn(
+        { requestType: 'standard', recipient: 'device', request: 6, value: 0x0300 | index, index: 0x0409 }, 255);
+      const b = new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength);
+      let s = '';
+      for (let i = 2; i + 1 < Math.min(b[0], b.length); i += 2) s += String.fromCharCode(b[i] | (b[i + 1] << 8));
+      return s;
+    } catch (e) { this.log(`Could not read string ${index}: ${e.message}`); return ''; }
   }
 
   async out(request, value, data) {

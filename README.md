@@ -101,7 +101,7 @@ flash and 16 KB of RAM:
   last one saved is also kept in flash, so it loads without the card.
 - There are no starter calibrations: calibrate once before measuring.
 - There is no Firmware update item in Settings. To flash, hold the jog
-  button in while switching on (the screen stays dark).
+  button in while switching on (the screen turns white).
 
 The easiest way to install it is the web flasher, in Chrome or Edge:
 **https://jiannazzone.github.io/NanoVNA-DipStick-H/**. It builds from `main`.

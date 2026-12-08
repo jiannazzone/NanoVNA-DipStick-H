@@ -7,22 +7,33 @@ const BASE = 0x08000000, PAGE = 2048, PAGES = 64, XFER = 2048;
 const S = { IDLE: 2, DNBUSY: 4, DNLOAD_IDLE: 5, ERROR: 10 };
 
 class FakeF072 {
-  constructor({ name = '@Internal Flash  /0x08000000/064*0002Kg', startState = S.IDLE, failWriteAt = -1 } = {}) {
+  constructor({ name = '@Internal Flash  /0x08000000/064*0002Kg', startState = S.IDLE, failWriteAt = -1, browserNames = true } = {}) {
     this.flash = new Uint8Array(PAGES * PAGE).fill(0x5a);   // old firmware
     this.state = startState; this.status = 0;
     this.ptr = BASE; this.pending = null; this.failWriteAt = failWriteAt;
     this.erased = new Set(); this.name = name;
+    // As the F072 lists them: option bytes first, then the flash (string 4)
+    this.strings = { 4: name, 5: '@Option Bytes  /0x1FFFF800/01*016 e' };
     this.configuration = { interfaces: [{ interfaceNumber: 0, alternates: [
-      { alternateSetting: 0, interfaceClass: 0xfe, interfaceSubclass: 1, interfaceName: name },
-      { alternateSetting: 1, interfaceClass: 0xfe, interfaceSubclass: 1, interfaceName: '@Option Bytes  /0x1FFFF800/01*016 e' },
+      { alternateSetting: 1, interfaceClass: 0xfe, interfaceSubclass: 1, interfaceName: browserNames ? this.strings[5] : null },
+      { alternateSetting: 0, interfaceClass: 0xfe, interfaceSubclass: 1, interfaceName: browserNames ? name : null },
     ] }] };
   }
   async open() {} async close() {} async selectConfiguration() {} async claimInterface() {}
   async selectAlternateInterface(i, a) { assert.equal(a, 0, 'picks the internal flash'); }
 
   async controlTransferIn(setup, length) {
-    if (setup.requestType === 'standard') {     // configuration descriptor with a DFU functional descriptor
-      const b = new Uint8Array([9, 2, 36, 0, 1, 1, 0, 0x80, 50,  9, 4, 0, 0, 0, 0xfe, 1, 2, 4,
+    if (setup.requestType === 'standard') {
+      if (setup.value >> 8 === 3) {              // string descriptor
+        const str = this.strings[setup.value & 0xff];
+        const b = new Uint8Array(2 + 2 * str.length); b[0] = b.length; b[1] = 3;
+        for (let i = 0; i < str.length; i++) b[2 + 2 * i] = str.charCodeAt(i);
+        return { status: 'ok', data: new DataView(b.buffer, 0, Math.min(b.length, length)) };
+      }
+      // configuration descriptor: two alternates and a DFU functional descriptor
+      const b = new Uint8Array([9, 2, 45, 0, 1, 1, 0, 0x80, 50,
+                                9, 4, 0, 0, 0, 0xfe, 1, 2, 4,
+                                9, 4, 0, 1, 0, 0xfe, 1, 2, 5,
                                 9, 0x21, 0x0b, 0xff, 0, XFER & 0xff, XFER >> 8, 0x1a, 0x01]);
       return { status: 'ok', data: new DataView(b.buffer) };
     }
@@ -101,6 +112,14 @@ await test('reads wTransferSize and the layout', async () => {
   const d = await connect(new FakeF072());
   assert.equal(d.xfer, XFER);
   assert.deepEqual(d.layout, { base: BASE, pages: 64, pageSize: 2048 });
+});
+
+await test('reads the layout itself when the browser gives no names (Chrome on macOS)', async () => {
+  const d = await connect(new FakeF072({ browserNames: false }));
+  assert.deepEqual(d.layout, { base: BASE, pages: 64, pageSize: 2048 });
+  const dev = new FakeF072({ browserNames: false }), img = image(9000);
+  await flash(await connect(dev), img, { eraseAll: true });
+  assert.deepEqual(dev.flash.subarray(0, img.length), img);
 });
 
 await test('full erase: every page erased, firmware written and verified, rest blank', async () => {
