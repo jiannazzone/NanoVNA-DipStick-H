@@ -74,8 +74,8 @@ with annotated pictures of every screen.
 
 ## Install
 
-Hardware: **NanoVNA-H4** (STM32F303, 4" screen). The 2.8" NanoVNA-H is not
-supported by these screens yet (not enough flash).
+Hardware: **NanoVNA-H4** (STM32F303, 4" screen). The 2.8" **NanoVNA-H**
+(STM32F072) has its own build: see [On the 2.8" NanoVNA-H](#on-the-28-nanovna-h).
 
 1. Download `NanoVNA-H4_DT-x.y.bin` from [Releases](../../releases).
 2. Put the H4 in update (DFU) mode: Settings → Firmware update (press twice),
@@ -91,6 +91,23 @@ supported by these screens yet (not enough flash).
    `dfu-util -d 0483:df11 -a 0 -s 0x08000000:262144 -U h4-backup.bin`
 4. Switch it off and on. Check Settings → Generator chip matches your H4's
    oscillator chip (most new units are MS5351); updates can reset it.
+
+### On the 2.8" NanoVNA-H
+
+The same screens, scaled to the H's 240 x 320 LCD. To fit the H's 128 KB of
+flash and 16 KB of RAM:
+
+- Calibration slots are kept on the SD card, as `DIPSTICK/SLOTn.CAL`. The
+  last one saved is also kept in flash, so it loads without the card.
+- There are no starter calibrations: calibrate once before measuring.
+- There is no Firmware update item in Settings. To flash, hold the jog
+  button in while switching on (the screen stays dark).
+
+Build it with `make DT_H=1` (gives `build/H-DT.bin`) and flash it with:
+```
+dfu-util -d 0483:df11 -a 0 -s 0x08000000 -D build/H-DT.bin
+```
+Then switch the H off and on.
 
 ### Do I need to load calibrations?
 
@@ -157,7 +174,7 @@ Hold the jog up or down to keep moving; the longer you hold, the faster it
 goes. The soft keys along the bottom and the list rows also work by touch. In
 Antenna Check, tap the TARGET row to put the target back at the band center;
 on a chart, tap to put the marker there. Tap a title with a **?** for help.
-(Holding the jog *in* at power-on enters DFU update mode on the H4.)
+(Holding the jog *in* at power-on enters DFU update mode on the H4 and the H.)
 
 ## Building
 
@@ -165,6 +182,7 @@ on a chart, tap to put the marker there. Tap a title with a **?** for help.
 git clone --recurse-submodules https://github.com/hamradiodude/<this-repo>.git
 cd <this-repo>
 make TARGET=F303          # build/H4.bin
+make DT_H=1               # build/H-DT.bin, the 2.8" NanoVNA-H
 ```
 Needs `arm-none-eabi-gcc` (tested with 13.2). The DT screens are enabled for
 the F303 (H4) target only.

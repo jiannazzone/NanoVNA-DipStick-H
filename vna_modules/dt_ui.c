@@ -21,6 +21,14 @@ void lcd_set_flip(bool flip);
 #define DT_CFG_FLAGS     config._reserved[1]
 #define DT_CFG_BAND      config._reserved[2]   // last band used + 1 (0 = none)
 #define DT_FLAG_ROT_ALT  0x01
+// The portrait drawn: DT_ROT_PORTRAIT_ALT when true. The H's LCD is mounted the
+// other way round from the H4's, so there "Ports on top" (the flag clear) is the
+// alternative one. Only the picture: touch and jog are the same on both.
+#ifdef NANOVNA_H_DT
+#define DT_ROT_ALT_ON() (!(DT_CFG_FLAGS & DT_FLAG_ROT_ALT))
+#else
+#define DT_ROT_ALT_ON() ((DT_CFG_FLAGS & DT_FLAG_ROT_ALT) != 0)
+#endif
 #define DT_FLAG_JOG_REV  0x02
 #define DT_FLAG_CLASSIC  0x04      // old: start in Classic Mode (Classic is gone; ignored)
 #define DT_FLAG_IMPORTED 0x08      // stock-layout calibrations already looked for
@@ -51,7 +59,13 @@ static const struct { const char *name; freq_t f; } dt_loss_tbl[] = {
 
 enum { M_CHECK, M_MULTI, M_TUNE, M_CABLE, M_SAVED, M_SWR, M_SMITH, M_RX, M_CAL, M_SETTINGS, M_COUNT };
 // Settings entries
+// The H has no Firmware update item: entering DFU from the firmware hangs it.
+// Hold the jog switch while switching on instead.
+#ifdef NANOVNA_H_DT
+enum { S_THEME, S_BRIGHT, S_SCREEN, S_JOG, S_TOUCH, S_REF, S_GEN, S_BACKUP, S_RESTORE, S_ABOUT, S_COUNT };
+#else
 enum { S_THEME, S_BRIGHT, S_SCREEN, S_JOG, S_TOUCH, S_REF, S_GEN, S_BACKUP, S_RESTORE, S_DFU, S_ABOUT, S_COUNT };
+#endif
 
 typedef struct { const char *name, *span; freq_t lo, hi; uint8_t slot; } dt_calrange_t;
 static const dt_calrange_t dt_cal_ranges[] = {
@@ -188,7 +202,7 @@ static void dt_set_keys(const char *a, const char *b, const char *c, const char 
 }
 
 static void dt_apply_rotation(void) {
-  lcd_set_rotation((DT_CFG_FLAGS & DT_FLAG_ROT_ALT) ? DT_ROT_PORTRAIT_ALT : DT_ROT_PORTRAIT);
+  lcd_set_rotation(DT_ROT_ALT_ON() ? DT_ROT_PORTRAIT_ALT : DT_ROT_PORTRAIT);
 }
 
 static void dt_restore_landscape(void) {
@@ -519,14 +533,18 @@ static void dt_build_model(void) {
     M.items[S_REF].label = "Reference";             M.items[S_REF].value = (DT_CFG_FLAGS & DT_FLAG_Z75) ? "75 " OHM : "50 " OHM;
     { static const char *const gen[3] = {"Si5351", "MS5351", "SWC5351"};
       M.items[S_GEN].label = "Generator chip";      M.items[S_GEN].value = gen[config._band_mode < 3 ? config._band_mode : 0]; }
+#ifndef NANOVNA_H_DT
     M.items[S_DFU].label = "Firmware update";       M.items[S_DFU].value = U.dfu_armed ? "press again" : "DFU mode";
     M.items[S_DFU].value_warn = U.dfu_armed;
+#endif
     M.items[S_ABOUT].label = "About";
     M.n_items = S_COUNT;
     M.note = U.sel == S_BACKUP || U.sel == S_RESTORE
            ? "Calibrations go to the card's DIPSTICK folder, one file per slot. Restore puts them back."
            : U.sel == S_GEN ? "Must match the H4's oscillator chip (most new ones are MS5351). Wrong = bad readings above 300 MHz."
+#ifndef NANOVNA_H_DT
            : U.sel == S_DFU ? "Press twice: the screen goes dark, ready for a new firmware over USB. Switch off and on to cancel."
+#endif
            : U.sel == S_REF ? "75 " OHM " for TV coax and 75 " OHM " antennas. Calibrate with the usual 50 " OHM " LOAD."
            : "CHANGE steps through each setting. Screen: pick Flipped if the picture is upside down with the ports on top.";
     dt_set_keys("UP", "DOWN", "BACK", "CHANGE");
@@ -1317,12 +1335,14 @@ static void dt_select(void) {
       case S_REF:    DT_CFG_FLAGS ^= DT_FLAG_Z75; break;
       case S_GEN:    if (++config._band_mode >= 3) config._band_mode = 0;
                      si5351_set_band_mode(config._band_mode); break;
+#ifndef NANOVNA_H_DT
       case S_DFU:
         if (!U.dfu_armed) { U.dfu_armed = 1; U.dirty = true; return; }   // first press asks
 #ifdef __DFU_SOFTWARE_MODE__
         ui_enter_dfu();
 #endif
         return;
+#endif
       case S_BACKUP:  U.sd_armed = 0; dt_sd_result(dt_sd_backup(), " saved"); U.dirty = true; return;
       case S_RESTORE:
         if (!U.sd_armed) { U.sd_armed = 1; U.sd_msg = NULL; U.dirty = true; return; }   // first press asks
