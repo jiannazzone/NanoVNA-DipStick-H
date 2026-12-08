@@ -20,8 +20,14 @@ typedef uint32_t systime_t;
 #define SWEEP_POINTS_MAX 201
 #define SAVEAREA_MAX 7
 #define TRACES_MAX 4
-#define LCD_WIDTH 480
-#define LCD_HEIGHT 320
+// The LCD, portrait: the H4's 320 x 480, or the H's with -DDT_LCD_W=240 -DDT_LCD_H=320
+// (then compile dt_fonts_240.c instead of dt_fonts.c)
+#ifndef DT_LCD_W
+#define DT_LCD_W 320
+#define DT_LCD_H 480
+#endif
+#define LCD_WIDTH DT_LCD_H            // landscape
+#define LCD_HEIGHT DT_LCD_W
 #ifndef SPI_BUFFER_SIZE
 #define SPI_BUFFER_SIZE 2048          // H mode (-DDT_GFX_IN_SPI_BUFFER): add 2 per primitive, host pointers are 4 bytes longer
 #endif
@@ -102,7 +108,7 @@ static uint16_t last_button, operation_requested;
 static systime_t sim_now = 1000;
 static uint16_t spi_buffer[SPI_BUFFER_SIZE];
 static uint32_t scratch[8020 / 4];
-static uint8_t fb[480][320][3];
+static uint8_t fb[DT_LCD_H][DT_LCD_W][3];
 
 static systime_t chVTGetSystemTimeX(void) { return sim_now; }
 static void chThdSleepMilliseconds(int ms) { sim_now += ms; }
@@ -272,7 +278,7 @@ static void shot(const char *name) {
   if (ntx > peak_tx) peak_tx = ntx;
   char path[256];
   snprintf(path, sizeof path, "out/%02d_%s.ppm", ++shot_n, name);   // screenshots go to ./out
-  FILE *f = fopen(path, "wb"); fprintf(f, "P6 320 480 255\n"); fwrite(fb, 1, sizeof fb, f); fclose(f);
+  FILE *f = fopen(path, "wb"); fprintf(f, "P6 %d %d 255\n", DT_LCD_W, DT_LCD_H); fwrite(fb, 1, sizeof fb, f); fclose(f);
 }
 static void expect(const char *what, int ok) { printf("  %s %s\n", ok ? "ok  " : "FAIL", what); if (!ok) fails++; }
 static void expect_view(int v, int sel) {
@@ -284,7 +290,8 @@ static void push(void)      { q_btn = EVT_BUTTON_SINGLE_CLICK; q_release = EVT_B
 static void long_push(void) { q_btn = EVT_BUTTON_SINGLE_CLICK; q_release = EVT_BUTTON_DOWN_LONG; act(); }
 static void jog(int d)      { q_btn = d > 0 ? EVT_UP : EVT_DOWN; act(); }
 static void jog_hold(int d, int ms) { hold_mask = d > 0 ? BUTTON_UP : BUTTON_DOWN; hold_until = sim_now + ms; jog(d); hold_until = 0; }   // d > 0: down the screen (wheel signal is swapped in portrait)
-static void tap(int x, int y) {   // portrait coordinates -> landscape touch (default orientation)
+static void tap(int x, int y) {   // layout coordinates -> LCD portrait -> landscape touch (default orientation)
+  x = (x * DT_LCD_W + DT_W / 2) / DT_W; y = (y * DT_LCD_H + DT_H / 2) / DT_H;
   q_touch_x = y; q_touch_y = LCD_HEIGHT - 1 - x; q_touch_phase = 1;
   operation_requested |= OP_TOUCH; dt_ui_input(); loop_once();
 }

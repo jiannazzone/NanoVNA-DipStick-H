@@ -10,6 +10,8 @@ export TZ := UTC
 ifeq ($(TARGET),)
   TARGET = F072
 endif
+# DipStick's fonts (the DT_H build swaps in the H's, below)
+DT_FONTS = vna_modules/dt_fonts.c
 #TARGET=F303
 
 # Compiler options here.
@@ -169,7 +171,7 @@ CSRC = $(STARTUPSRC) \
        fonts/Font11x14.c \
        usbcfg.c \
        main.c common.c si5351.c tlv320aic3204.c dsp.c plot.c ui.c lcd.c data_storage.c hardware.c vna_math.c \
-       vna_modules/dt_gfx.c vna_modules/dt_fonts.c vna_modules/dt_screens.c
+       vna_modules/dt_gfx.c $(DT_FONTS) vna_modules/dt_screens.c
 
 # C++ sources that can be compiled in ARM or THUMB mode depending on the global
 # setting.
@@ -266,6 +268,9 @@ ifeq ($(DT_H),1)
   UDEFS+= -D__DT_BUILD__ -DNANOVNA_H_DT -D__DT_SD_CAL__
   # DipStick's display list in spi_buffer (no RAM of its own); limits from the simulator's peaks
   UDEFS+= -DDT_GFX_IN_SPI_BUFFER -DDT_STRIP_ROWS=1 -DDT_MAX_PRIMS=108 -DDT_MAX_POINTS=420
+  # The 2.8" LCD: the 320 x 480 layout drawn at 240 x 320, with fonts cut for it
+  UDEFS+= -DDT_LCD_W=240 -DDT_LCD_H=320
+  DT_FONTS = vna_modules/dt_fonts_240.c
   PROJECT = H-DT
   LDSCRIPT = NANOVNA_STM32_F072/STM32F072xB-DT.ld
  endif

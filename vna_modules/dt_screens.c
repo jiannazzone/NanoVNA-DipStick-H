@@ -86,9 +86,16 @@ static void status_bar(const dt_model_t *m) {
   dt_rect(0, 0, 26, h - 1, T->accent);
   dt_text(13, 4, &dt_font_bodyb, T->on_accent, DT_CENTER, "DT");
   x = 26;
+  // Where the right side cells (below) will start: on the H's smaller LCD a full
+  // bar has no room for the "?" box, which then gives way (the title still opens help)
+  int room = DT_W;
+  if (m->battery >= 0) { char *e = dt_fmt_uint(buf, m->battery); e[0] = '%'; e[1] = 0; room -= dt_text_width(&dt_font_small, buf) + 12; }
+  if (m->z75) room -= dt_text_width(&dt_font_small, "75 " OHM) + 12;
+  if (m->cal >= 0) room -= dt_text_width(&dt_font_small, m->cal == 2 ? "STARTER" : m->cal ? "CAL OK" : "NO CAL") + 12;
+  if (m->band) room -= dt_text_width(&dt_font_small, m->band) + 12;
   int w = dt_text_width(&dt_font_small, m->title) + 14;
   dt_text(x + 7, 5, &dt_font_small, T->accent_text, DT_LEFT, m->title);
-  if (m->help) {                                      // "?" in a box: tap the title for help
+  if (m->help && x + w + 17 <= room) {                // "?" in a box: tap the title for help
     int hx = x + w - 2;
     dt_frame(hx, 3, 15, 15, 1, T->muted);
     dt_text(hx + 8, 4, &dt_font_small, T->muted, DT_CENTER, "?");
@@ -681,10 +688,12 @@ static void build_cal_done(const dt_model_t *m) {
 // A QR code, always dark on white with a 2-module quiet zone, so phones can
 // scan it on any theme; label centred underneath
 static void qr_block(int x, int y, const dt_qr_t *q, int scale, const char *label) {
-  int side = (q->n + 4) * scale;
-  dt_rect(x, y, side, side, DT_RGB(255, 255, 255));
-  dt_bits(x + 2 * scale, y + 2 * scale, q->bits, q->n, q->stride, scale, DT_RGB(0, 0, 0));
-  dt_text(x + side / 2, y + side + 4, &dt_font_small, T->muted, DT_CENTER, label);
+  // Measured in LCD pixels, so the code and its quiet zone stay square when the
+  // layout is scaled (the H): px is one module's size on the LCD
+  int px = dt_bits_px(scale), x1 = dt_lcd_dx(x, (q->n + 4) * px), y1 = dt_lcd_dy(y, (q->n + 4) * px);
+  dt_rect(x, y, x1 - x, y1 - y, DT_RGB(255, 255, 255));
+  dt_bits(dt_lcd_dx(x, 2 * px), dt_lcd_dy(y, 2 * px), q->bits, q->n, q->stride, scale, DT_RGB(0, 0, 0));
+  dt_text((x + x1) / 2, y1 + 4, &dt_font_small, T->muted, DT_CENTER, label);
 }
 
 static void build_about(const dt_model_t *m) {
@@ -715,12 +724,13 @@ static void build_about(const dt_model_t *m) {
 #define SM_CX  (DT_W / 2)
 #define SM_CY  (DT_CHART_Y + DT_CHART_H / 2)
 #define SM_R   146
+#define SM_RX  DT_XR(SM_R)    // the radius across: the same as SM_R unless the LCD scales unevenly (the H)
 
 // Chart samples back to values (see dt_chart_q)
 #define CA(m, i) ((m)->ca[i] / (m)->c_scale)
 #define CB(m, i) ((m)->cb[i] / (m)->c_scale)
 
-static int smith_px(float gr) { return SM_CX + (int)(gr * SM_R + (gr < 0 ? -0.5f : 0.5f)); }
+static int smith_px(float gr) { return SM_CX + (int)(gr * SM_RX + (gr < 0 ? -0.5f : 0.5f)); }
 static int smith_py(float gi) { return SM_CY - (int)(gi * SM_R + (gi < 0 ? -0.5f : 0.5f)); }
 
 // Point of the Smith chart for normalised impedance r + jx
@@ -733,7 +743,7 @@ static void smith_z(float r, float x, int16_t *p) {
 // Grid circle (center and radius in reflection-coefficient units), drawn by
 // dt_gfx from its center and radius rather than stored as line points
 static void smith_circle(float cx, float cy, float rad, dt_color_t c) {
-  dt_circle((int)((SM_CX + 0.5f + cx * SM_R) * 16 + 0.5f), (int)((SM_CY + 0.5f - cy * SM_R) * 16 + 0.5f),   // +0.5: pixel centers, as the trace
+  dt_circle((int)((SM_CX + 0.5f + cx * SM_RX) * 16 + 0.5f), (int)((SM_CY + 0.5f - cy * SM_R) * 16 + 0.5f),   // +0.5: pixel centers, as the trace
             (int)(rad * SM_R * 16 + 0.5f), 1, c);
 }
 
@@ -751,12 +761,12 @@ static void build_smith(const dt_model_t *m) {
       for (int k = 0; k < 12; k++) smith_z(rr[k], sgn * xs[i], &pts[2 * k]);
       dt_polyline(pts, 12, 1, T->rule);
     }
-  dt_hline(SM_CX - SM_R, SM_CY, 2 * SM_R, 1, T->rule);
+  dt_hline(SM_CX - (int)SM_RX, SM_CY, 2 * (int)SM_RX, 1, T->rule);
   // 2:1 SWR circle
   smith_circle(0, 0, 1.0f / 3, T->two_line);
   dt_text(smith_px(0.33f) + 3, SM_CY - 15, &dt_font_small, T->two_line, DT_LEFT, "2:1");
-  dt_text(SM_CX - SM_R + 2, SM_CY + 3, &dt_font_small, T->muted, DT_LEFT, "short");
-  dt_text(SM_CX + SM_R - 2, SM_CY + 3, &dt_font_small, T->muted, DT_RIGHT, "open");
+  dt_text(SM_CX - (int)SM_RX + 2, SM_CY + 3, &dt_font_small, T->muted, DT_LEFT, "short");
+  dt_text(SM_CX + (int)SM_RX - 2, SM_CY + 3, &dt_font_small, T->muted, DT_RIGHT, "open");
   // Trace and marker
   if (m->chart_n >= 2) {
     int16_t *pts = dt_points(m->chart_n);

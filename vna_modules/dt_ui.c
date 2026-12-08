@@ -677,7 +677,7 @@ static void dt_flush(int y, int h, const uint16_t *buf) {
   if (dt_dbg_trace && y == 0) DT_LOG(" flush y0 h%d", h);
   dt_dbg_flushes++;
 #endif
-  lcd_bulk(0, y, DT_W, h);
+  lcd_bulk(0, y, DT_LCD_W, h);
 }
 
 static void dt_render(void) {
@@ -689,8 +689,8 @@ static void dt_render(void) {
   // NanoVNA-H: no RAM of its own. spi_buffer is free while a frame is built and
   // drawn (the card's buffers there are only used between frames): its start is
   // the strip that lcd_bulk sends, the rest holds the display list.
-  const uint32_t strip = DT_STRIP_ROWS * DT_W;                      // pixels
-  _Static_assert(DT_STRIP_ROWS * DT_W < SPI_BUFFER_SIZE, "strip leaves room for the display list");
+  const uint32_t strip = DT_STRIP_ROWS * DT_LCD_W;                  // pixels
+  _Static_assert(DT_STRIP_ROWS * DT_LCD_W < SPI_BUFFER_SIZE, "strip leaves room for the display list");
   DT_STEP("render v%d", U.view);
   dt_gfx_set_memory(&spi_buffer[strip], (SPI_BUFFER_SIZE - strip) * sizeof spi_buffer[0]);
 #else
@@ -703,7 +703,7 @@ static void dt_render(void) {
   DT_STEP(" model ok scr%d stars%d", M.screen, M.stars);
   dt_screen_build(&M);
   DT_STEP(" built %d prims ovf%d", dt_gfx_prim_count(), dt_gfx_overflow());
-  dt_gfx_render(0, DT_H, spi_buffer, strip, dt_flush);
+  dt_gfx_render(0, DT_LCD_H, spi_buffer, strip, dt_flush);
   DT_STEP(" rendered");
 #ifdef DT_DEBUG
   dt_dbg_renders++;
@@ -1476,10 +1476,11 @@ static void dt_key(int k) {
 //------------------------------------------------------------------------------
 // Input
 //------------------------------------------------------------------------------
-// Landscape touch coordinates (from the touch calibration) to portrait screen coordinates
+// Landscape touch coordinates (from the touch calibration) to portrait layout coordinates
 static void dt_touch_to_portrait(int lx, int ly, int *x, int *y) {
   if (DT_CFG_FLAGS & DT_FLAG_ROT_ALT) { *x = ly; *y = LCD_WIDTH - 1 - lx; }
   else                                { *x = LCD_HEIGHT - 1 - ly; *y = lx; }
+  dt_lcd_to_layout(x, y);                          // the H's smaller LCD
 }
 
 static void dt_help_open(void) {
