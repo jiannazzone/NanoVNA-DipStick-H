@@ -1,6 +1,6 @@
 /*
- * Dude Tested UI screens, see dt_screens.h
- * Portrait 320 x 480. GPL v3 or later, same as NanoVNA-D.
+ * Dude Tested UI screens, see dt_screens.h. Laid out portrait at 320 x 480;
+ * dt_gfx draws them at the H's 240 x 320. GPL v3 or later, same as NanoVNA-D.
  */
 #include <string.h>
 #include <math.h>
@@ -82,21 +82,13 @@ static const dt_theme_t *T;
 
 // Small text set in stacked lines: the H's small font is relatively bigger, so
 // its lines sit further apart (layout px from one line's top to the next)
-#if DT_SCALED
 #define SMALL_LH 18
-#else
-#define SMALL_LH 15
-#endif
 
 static void status_bar(const dt_model_t *m) {
   char buf[8];
   int x = 0, h = DT_STATUS_H;
-#if DT_SCALED
   // The H's status text is a little bigger for the bar: tighter cells keep the "?"
   enum { PAD = 8, TPAD = 10 };
-#else
-  enum { PAD = 12, TPAD = 14 };
-#endif
   const char *band = m->band;
   // Where the right side cells (below) will start: on the H's smaller LCD a full
   // bar has no room for the "?" box, which then gives way (the title still opens help)
@@ -107,12 +99,10 @@ static void status_bar(const dt_model_t *m) {
   if (band) room -= dt_text_width(&dt_font_small, band) + PAD;
   int w = dt_text_width(&dt_font_small, m->title) + TPAD;
   bool badge = true;
-#if DT_SCALED
   // Still too little room for the title: the band goes first (the screen shows
   // it too), then the DT badge
   if (band && 26 + w > room) { room += dt_text_width(&dt_font_small, band) + PAD; band = NULL; }
   if (26 + w > room) badge = false;
-#endif
   if (badge) {
     dt_rect(0, 0, 26, h - 1, T->accent);
     dt_text(13, 4, &dt_font_bodyb, T->on_accent, DT_CENTER, "DT");
@@ -200,11 +190,7 @@ static void soft_keys(const dt_model_t *m) {
     dt_color_t c = main ? T->on_accent : T->accent_text;
     if (m->keys[k][0] == DT_KEY_DOWN[0])    tri_down(x + w / 2, DT_KEYS_Y + DT_KEYS_H / 2, 9, c);
     else if (m->keys[k][0] == DT_KEY_UP[0]) tri_up(x + w / 2, DT_KEYS_Y + DT_KEYS_H / 2, 9, c);
-#if DT_SCALED
     else dt_text(x + w / 2, DT_KEYS_Y + (DT_KEYS_H - 13) / 2, &dt_font_bodyb, c, DT_CENTER, m->keys[k]);
-#else
-    else dt_text(x + w / 2, DT_KEYS_Y + 11, &dt_font_bodyb, c, DT_CENTER, m->keys[k]);
-#endif
   }
 }
 
@@ -297,9 +283,7 @@ static int stars(int x_right, int y, const dt_font_t *f, int n) {
 }
 
 int dt_list_row_h(const dt_model_t *m) {
-#if DT_SCALED
   if (m->sel != 0xFF) return DT_ROW2_H;
-#endif
   int row_h = m->screen == DT_SCR_MENU ? DT_MENU_ROW_H : DT_LIST_ROW_H;
   // A list that doesn't scroll: if it would run under the keys, tighten the rows
   // (12 rows still leave 35 px each, room for the 25 px big text)
@@ -315,7 +299,7 @@ int dt_list_rows(const dt_model_t *m) {
 static void build_list(const dt_model_t *m) {
   int row_h = dt_list_row_h(m), shown = dt_list_rows(m), top = m->top;
   if (top > m->n_items - shown) top = m->n_items - shown;
-  bool two = DT_SCALED && m->sel != 0xFF;          // two-line rows (the H)
+  bool two = m->sel != 0xFF;                      // two-line rows; tables one line
   int y = DT_STATUS_H;
   char num[4];
   for (int i = top; i < top + shown; i++, y += row_h) {
@@ -330,11 +314,7 @@ static void build_list(const dt_model_t *m) {
       char *e = dt_fmt_uint(num, i + 1);
       if (i + 1 < 10) { num[1] = num[0]; num[0] = '0'; num[2] = 0; (void)e; }
       dt_text(x, two ? ly + 5 : y + (row_h - dt_font_small.height) / 2, &dt_font_small, T->muted, DT_LEFT, dt_strdup(num));
-#if DT_SCALED
       x += dt_text_width(&dt_font_small, "00") + 8;   // the H's number font is relatively bigger
-#else
-      x += 22;
-#endif
     }
     dt_text(x, ly, &dt_font_big, sel ? T->accent_text : T->text, DT_LEFT, it->label);
     int r = DT_W - 14;
@@ -370,11 +350,7 @@ static void build_list(const dt_model_t *m) {
 #define G_X 12
 #define G_Y 322
 #define G_W 296
-#if DT_SCALED
 #define G_H 88                                       // the H: room for its taller keys
-#else
-#define G_H 100
-#endif
 
 static int graph_x(const dt_model_t *m, uint32_t f) {
   if (m->f1 <= m->f0) return G_X;
@@ -633,7 +609,7 @@ static void build_tune(const dt_model_t *m) {
 static const char *const cal_part[3] = {"OPEN", "SHORT", "LOAD"};
 
 static void port_arrow(void) {
-  // H4 held with the ports on top: PORT 1 (S11) top right, PORT 2 top left
+  // Held with the ports on top: PORT 1 (S11) top right, PORT 2 top left
   static const int16_t arrow[] = {281, 2, 305, 32, 291, 32, 291, 84, 271, 84, 271, 32, 257, 32};
   dt_poly(arrow, 7, T->accent);
   dt_text(250, 34, &dt_font_big, T->accent_text, DT_RIGHT, "PORT 1");
@@ -767,15 +743,9 @@ static void build_about(const dt_model_t *m) {
   dt_text(48, 60, &dt_font_big, T->on_accent, DT_CENTER, "DT");
   dt_text(92, 46, &dt_font_title, T->strong, DT_LEFT, "Dude Tested");
   dt_text(92, 82, &dt_font_body, T->muted, DT_LEFT, m->version ? m->version : "");
-#if DT_SCALED
   int y = 106;                                       // the H: 20 px tighter, for its taller keys
   dt_hline(0, y, DT_W, 1, T->border);
   y += 4;
-#else
-  int y = 120;
-  dt_hline(0, y, DT_W, 1, T->border);
-  y += 10;
-#endif
   y += wrap(18, y, DT_W - 36, &dt_font_body, T->para,
             "Free and open source (GPL). Built on NanoVNA-D by DiSlord, from the original NanoVNA by edy555.", 18) + 8;
   y += wrap(18, y, DT_W - 36, &dt_font_small, T->muted,

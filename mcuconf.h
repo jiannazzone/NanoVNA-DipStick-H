@@ -14,8 +14,4 @@
     limitations under the License.
 */
 
-#ifdef NANOVNA_F303
-#include "NANOVNA_STM32_F303/mcuconf.h"
-#else
 #include "NANOVNA_STM32_F072/mcuconf.h"
-#endif

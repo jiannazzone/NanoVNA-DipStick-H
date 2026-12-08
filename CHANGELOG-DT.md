@@ -1,4 +1,26 @@
-# Dude Tested firmware changelog
+# Changelog
+
+## DipStick-H (the 2.8" NanoVNA-H port, based on DT-1.03)
+- Builds for the 2.8" NanoVNA-H (STM32F072) only. The H4 build, the stock
+  NanoVNA-D build and NanoVNA-D's classic menus are gone from the source.
+- Screens laid out as on the H4 and drawn at 240 x 320, with fonts cut for the
+  smaller LCD; small and body text near full size for legibility.
+- Lists have two-line rows (the item, its value below), about 45 px tall, and
+  scroll; soft keys 32 px tall.
+- Calibration slots live on the SD card (`DIPSTICK/SLOTn.CAL`), with an index
+  and the last calibration saved in flash: the H has no room for seven.
+- No built-in starter calibrations (they were measured on an H4, and don't
+  fit): calibrate once first, or let the card's files load as FROM SD.
+- Settings: no Firmware update item (entering DFU from the firmware hangs the
+  H; hold the jog at power-on) and no Brightness (the H's backlight is fixed).
+- Screen orientation: the H's LCD is mounted the other way round, so "Ports on
+  top" uses the other portrait; touch and jog are unchanged.
+- Fixed: on the SWR chart, a "2" was drawn under the "2:1" label, and the band
+  label could land on the scale's top value.
+- Web flasher on GitHub Pages, built from `main`.
+
+The rest of this file is DipStick's own history, written for the H4.
+
 
 ## DT-1.03
 - Fixed: the built-in STARTER calibrations (HF, VHF/UHF and LoRa / 33cm) had

@@ -133,9 +133,7 @@ const char *info_about[]={
   "2019-2024 Copyright @DiSlord (based on @edy555 source)",
   "Licensed under GPL.",
   "  https://github.com/DiSlord/NanoVNA-D",
-#ifdef __DT_ANALYZER__
   "Dude Tested edition DT-1.03 (portrait screens)",
-#endif
   "Donate support:",
 //  "  https://paypal.me/DiSlord",
   "  WebMoney: Z313822869119",
@@ -169,83 +167,18 @@ void my_debug_log(int offs, char *log){
 #define DEBUG_LOG(offs, text)
 #endif
 
-#ifdef __USE_SMOOTH__
-static float arifmetic_mean(float v0, float v1, float v2){
-  return (v0+2*v1+v2)/4;
-}
-
-static float geometry_mean(float v0, float v1, float v2){
-  float v = vna_cbrtf(vna_fabsf(v0*v1*v2));
-  if (v0+v1+v2 < 0) v = -v;
-  return v;
-}
-
-uint8_t smooth_factor = 0;
-void set_smooth_factor(uint8_t factor){
-  if (factor > 8) factor = 8;
-  smooth_factor = factor;
-  request_to_redraw(REDRAW_CAL_STATUS);
-}
-
-uint8_t get_smooth_factor(void) {
-  return smooth_factor;
-}
-
-// Allow smooth complex data point array (this remove noise, smooth power depend form count)
-// see https://terpconnect.umd.edu/~toh/spectrum/Smoothing.html
-static void measurementDataSmooth(uint16_t ch_mask){
-  int j;
-//  ch_mask = 2;
-//  memcpy(measured[0], measured[1], sizeof(measured[0]));
-  float (*smooth_func)(float v0, float v1, float v2) = VNA_MODE(VNA_MODE_SMOOTH) ? arifmetic_mean : geometry_mean;
-  for (int ch = 0; ch < 2; ch++,ch_mask>>=1) {
-    if ((ch_mask&1)==0) continue;
-    int count = 1<<(smooth_factor-1), n;
-    float *data = measured[ch][0];
-    for (n = 0; n < count; n++){
-      float prev_re = data[2*0  ];
-      float prev_im = data[2*0+1];
-// first point smooth (use first and second points), disabled it made phase shift
-//      data[0] = smooth_func(prev_re, prev_re, data[2  ]);
-//      data[1] = smooth_func(prev_im, prev_im, data[2+1]);
-// simple data smooth on 3 points
-      for (j = 1; j < sweep_points - 1; j++){
-        float old_re = data[2*j  ]; // save current data point for next point smooth
-        float old_im = data[2*j+1];
-        data[2*j  ] = smooth_func(prev_re, data[2*j  ], data[2*j+2]);
-        data[2*j+1] = smooth_func(prev_im, data[2*j+1], data[2*j+3]);
-        prev_re = old_re;
-        prev_im = old_im;
-      }
-// last point smooth, disabled it made phase shift
-//      data[2*j  ] = smooth_func(data[2*j  ], data[2*j  ], prev_re);
-//      data[2*j+1] = smooth_func(data[2*j+1], data[2*j+1], prev_im);
-    }
-  }
-}
-#endif
-
-#ifdef __DT_UI__
 // DipStick draws its screens from this thread: more room than stock
 static THD_WORKING_AREA(waThread1, 1536);
-#else
-static THD_WORKING_AREA(waThread1, 1024);
-#endif
 static THD_FUNCTION(Thread1, arg)
 {
   (void)arg;
   chRegSetThreadName("sweep");
 #ifdef __FLIP_DISPLAY__
-#ifdef __DT_ONLY__
   // DipStick rotates the screen, touch and jog itself (Settings -> Screen).
   // A FLIP DISPLAY left on by the stock firmware would mirror touch and the
   // jog a second time, with no menu left to turn it off: clear it. Touch
   // calibration is stored the same way either way, so it stays valid.
   config._vna_mode &= ~(1 << VNA_MODE_FLIP_DISPLAY);
-#else
-  if(VNA_MODE(VNA_MODE_FLIP_DISPLAY))
-    lcd_set_flip(true);
-#endif
 #endif
 /*
  * UI (menu, touch, buttons) and plot initialize
@@ -253,9 +186,7 @@ static THD_FUNCTION(Thread1, arg)
   ui_init();
   //Initialize graph plotting
   plot_init();
-#ifdef __DT_UI__
   dt_ui_start();
-#endif
   while (1) {
     bool completed = false;
     uint16_t mask = get_sweep_mask();
@@ -277,12 +208,6 @@ static THD_FUNCTION(Thread1, arg)
     sweep_mode&=~SWEEP_UI_MODE;
     // Process collected data, calculate trace coordinates and plot only if scan completed
     if (completed) {
-#ifdef __USE_SMOOTH__
-//    START_PROFILE;
-      if (smooth_factor)
-        measurementDataSmooth(mask);
-//    STOP_PROFILE;
-#endif
 //      START_PROFILE
       if ((props_mode & DOMAIN_MODE) == DOMAIN_TIME) transform_domain(mask);
 //      STOP_PROFILE;
@@ -518,19 +443,6 @@ static int  shell_read(void *buf, uint32_t size)        {return streamRead(shell
 //static void shell_put(uint8_t c)                      {streamPut(shell_stream, c);}
 //static uint8_t shell_getc(void)                       {return streamGet(shell_stream);}
 
-#ifdef __USE_SERIAL_CONSOLE__
-// Serial Shell commands output
-int serial_shell_printf(const char *fmt, ...)
-{
-  va_list ap;
-  int formatted_bytes;
-  va_start(ap, fmt);
-  formatted_bytes = chvprintf((BaseSequentialStream *)&SD1, fmt, ap);
-  va_end(ap);
-  return formatted_bytes;
-}
-#endif
-
 VNA_SHELL_FUNCTION(cmd_pause)
 {
   (void)argc;
@@ -565,42 +477,18 @@ VNA_SHELL_FUNCTION(cmd_reset)
   NVIC_SystemReset();
 }
 
-#ifdef __USE_SMOOTH__
-VNA_SHELL_FUNCTION(cmd_smooth)
-{
-  if (argc != 1) {
-    shell_printf("usage: %s" VNA_SHELL_NEWLINE_STR \
-                 "current: %u" VNA_SHELL_NEWLINE_STR, "smooth {0-8}", smooth_factor);
-    return;
-  }
-  set_smooth_factor(my_atoui(argv[0]));
-}
-#endif
-
 #ifdef ENABLE_CONFIG_COMMAND
 VNA_SHELL_FUNCTION(cmd_config) {
   static const char cmd_mode_list[] =
     "auto"
-#ifdef __USE_SMOOTH__
-    "|avg"
-#endif
-#ifdef __USE_SERIAL_CONSOLE__
-    "|connection"
-#endif
     "|mode"
     "|grid"
     "|dot"
-#ifdef __USE_BACKUP__
-    "|bk"
-#endif
 #ifdef __FLIP_DISPLAY__
     "|flip"
 #endif
 #ifdef __DIGIT_SEPARATOR__
     "|separator"
-#endif
-#ifdef __SD_CARD_DUMP_TIFF__
-    "|tif"
 #endif
   ;
   int idx;
@@ -619,17 +507,8 @@ VNA_SHELL_FUNCTION(cmd_config) {
 #ifdef __USE_LC_MATCHING__
     "|lc"        // Add LC match function
 #endif
-#ifdef __S21_MEASURE__
-    "|lcshunt"   // Enable LC shunt measure option
-    "|lcseries"  // Enable LC series  measure option
-    "|xtal"      // Enable XTAL measure option
-    "|filter"    // Enable filter measure option
-#endif
 #ifdef __S11_CABLE_MEASURE__
     "|cable"     // Enable S11 cable measure option
-#endif
-#ifdef __S11_RESONANCE_MEASURE__
-    "|resonance" // Enable S11 resonance search option
 #endif
     ;
     int idx;
@@ -892,11 +771,7 @@ config_t config = {
   ._dac_value   = 1922,
   ._vbat_offset = 420,
   ._bandwidth = BANDWIDTH_1000,
-#ifdef __DT_ANALYZER__
   ._lcd_palette = LCD_DT_PALETTE,
-#else
-  ._lcd_palette = LCD_DEFAULT_PALETTE,
-#endif
   ._serial_speed = SERIAL_DEFAULT_BITRATE,
   ._xtal_freq = XTALFREQ,
   ._measure_r = MEASURE_DEFAULT_R,
@@ -979,72 +854,11 @@ static void load_default_properties(void) {
 //
 // Backup registers support, allow save data on power off (while vbat power enabled)
 //
-#ifdef __USE_BACKUP__
-#if SWEEP_POINTS_MAX > 511 || SAVEAREA_MAX > 15
-#error "Check backup data limits!!"
-#endif
-
-// backup_0 bitfield
-typedef union {
-  struct {
-    uint32_t points     : 9; //  9 !! limit 511 points!!
-    uint32_t bw         : 9; // 18 !! limit 511
-    uint32_t id         : 4; // 22 !! 15 save slots
-    uint32_t leveler    : 3; // 25
-    uint32_t brightness : 7; // 32
-  };
-  uint32_t v;
-} backup_0;
-
-void update_backup_data(void) {
-  backup_0 bk = {
-    .points     = sweep_points,
-    .bw         = config._bandwidth,
-    .id         = lastsaveid,
-    .leveler    = lever_mode,
-    .brightness = config._brightness
-  };
-  set_backup_data32(0, bk.v);
-  set_backup_data32(1, frequency0);
-  set_backup_data32(2, frequency1);
-  set_backup_data32(3, var_freq);
-  set_backup_data32(4, config._vna_mode);
-}
-
-static void load_settings(void) {
-  load_default_properties();                                     // Load default settings
-  if (config_recall() == 0 && VNA_MODE(VNA_MODE_BACKUP)) {       // Config loaded ok and need restore backup if enabled
-    backup_0 bk = {.v = get_backup_data32(0)};
-    if (bk.v != 0) {                                             // if backup data valid
-      if (bk.id < SAVEAREA_MAX && caldata_recall(bk.id) == 0) {  // Slot valid and Load ok
-        sweep_points = bk.points;                                // Restore settings depend from calibration data
-        frequency0 = get_backup_data32(1);
-        frequency1 = get_backup_data32(2);
-        var_freq   = get_backup_data32(3);
-      } else
-        caldata_recall(0);
-      // Here need restore settings not depend from cal data
-      config._brightness = bk.brightness;
-      lever_mode         = bk.leveler;
-      config._vna_mode   = get_backup_data32(4) | (1<<VNA_MODE_BACKUP); // refresh backup settings
-      set_bandwidth(bk.bw);
-    } else
-      caldata_recall(0);   // Try load 0 slot
-  } else
-    caldata_recall(0);   // Try load 0 slot
-  update_frequencies();
-#ifdef __VNA_MEASURE_MODULE__
-  plot_set_measure_mode(current_props._measure);
-#endif
-  DT_LOG("boot: slot %d pts %d cal %u-%u st %x", lastsaveid, sweep_points, cal_frequency0, cal_frequency1, cal_status);
-}
-#else
 static void load_settings(void) {
   load_default_properties();
   config_recall();
   load_properties(0);
 }
-#endif
 
 int load_properties(uint32_t id) {
   int r = caldata_recall(id);
@@ -1953,7 +1767,6 @@ cal_collect(uint16_t type)
   request_to_redraw(REDRAW_CAL_STATUS);
 }
 
-#ifdef __DT_UI__
 // Sweep [lo, hi] right now (blocking), calibrated if a calibration is loaded.
 // Results are left in measured[]. Used by the multi-band scan.
 void dt_sweep_now(freq_t lo, freq_t hi, uint16_t points) {
@@ -1962,7 +1775,6 @@ void dt_sweep_now(freq_t lo, freq_t hi, uint16_t points) {
   set_sweep_frequency(ST_STOP, hi);
   sweep(false, get_sweep_mask());
 }
-#endif
 
 void
 cal_done(void)
@@ -2776,35 +2588,6 @@ VNA_SHELL_FUNCTION(cmd_threads)
 }
 #endif
 
-#ifdef __USE_SERIAL_CONSOLE__
-#ifdef ENABLE_USART_COMMAND
-VNA_SHELL_FUNCTION(cmd_usart_cfg)
-{
-  if (argc != 1) {
-//    shell_printf("usage: %s" VNA_SHELL_NEWLINE_STR "current: %u" VNA_SHELL_NEWLINE_STR, "usart_cfg {baudrate}", config._serial_speed);
-    shell_printf("Serial: %u baud" VNA_SHELL_NEWLINE_STR, config._serial_speed);
-    return;
-  }
-  uint32_t speed = my_atoui(argv[0]);
-  if (speed < 300) speed = 300;
-  shell_update_speed(speed);
-}
-
-VNA_SHELL_FUNCTION(cmd_usart)
-{
-  uint32_t time = MS2ST(200); // 200ms wait answer by default
-  if (argc == 0 || argc > 2 || VNA_MODE(VNA_MODE_CONNECTION)) return; // Not work in serial mode
-  if (argc == 2) time = MS2ST(my_atoui(argv[1]));
-  sdWriteTimeout(&SD1, (uint8_t *)argv[0], strlen(argv[0]), time);
-  sdWriteTimeout(&SD1, (uint8_t *)VNA_SHELL_NEWLINE_STR, sizeof(VNA_SHELL_NEWLINE_STR)-1, time);
-  uint32_t size;
-  uint8_t buffer[64];
-  while ((size = sdReadTimeout(&SD1, buffer, sizeof(buffer), time)))
-    streamWrite(&SDU1, buffer, size);
-}
-#endif
-#endif
-
 #ifdef __REMOTE_DESKTOP__
 void send_region(remote_region_t *rd, uint8_t * buf, uint16_t size)
 {
@@ -3017,11 +2800,7 @@ static const VNAShellCommand commands[] =
     {"msg"         , cmd_msg         , CMD_WAIT_MUTEX|CMD_BREAK_SWEEP|CMD_RUN_IN_LOAD},
 #endif
     {"cal"         , cmd_cal         , CMD_WAIT_MUTEX},
-#ifdef __DT_SD_CAL__
     {"save"        , cmd_save        , CMD_WAIT_MUTEX|CMD_RUN_IN_LOAD},  // writes the card: in the sweep thread
-#else
-    {"save"        , cmd_save        , CMD_RUN_IN_LOAD},
-#endif
     {"recall"      , cmd_recall      , CMD_WAIT_MUTEX|CMD_BREAK_SWEEP|CMD_RUN_IN_UI|CMD_RUN_IN_LOAD},
     {"trace"       , cmd_trace       , CMD_RUN_IN_LOAD},
     {"marker"      , cmd_marker      , CMD_RUN_IN_LOAD},
@@ -3039,17 +2818,8 @@ static const VNAShellCommand commands[] =
     {"vbat"        , cmd_vbat        , CMD_RUN_IN_LOAD},
     {"tcxo"        , cmd_tcxo        , CMD_RUN_IN_LOAD},
     {"reset"       , cmd_reset       , CMD_WAIT_MUTEX|CMD_BREAK_SWEEP|CMD_RUN_IN_LOAD},
-#ifdef __USE_SMOOTH__
-    {"smooth"      , cmd_smooth      , CMD_WAIT_MUTEX|CMD_BREAK_SWEEP|CMD_RUN_IN_UI|CMD_RUN_IN_LOAD},
-#endif
 #ifdef ENABLE_CONFIG_COMMAND
     {"config"      , cmd_config      , CMD_WAIT_MUTEX|CMD_BREAK_SWEEP|CMD_RUN_IN_UI|CMD_RUN_IN_LOAD},
-#endif
-#ifdef __USE_SERIAL_CONSOLE__
-#ifdef ENABLE_USART_COMMAND
-    {"usart_cfg"   , cmd_usart_cfg   , CMD_WAIT_MUTEX|CMD_BREAK_SWEEP|CMD_RUN_IN_UI|CMD_RUN_IN_LOAD},
-    {"usart"       , cmd_usart       , CMD_WAIT_MUTEX|CMD_BREAK_SWEEP|CMD_RUN_IN_UI|CMD_RUN_IN_LOAD},
-#endif
 #endif
 #ifdef ENABLE_VBAT_OFFSET_COMMAND
     {"vbat_offset" , cmd_vbat_offset , CMD_RUN_IN_LOAD},
@@ -3109,79 +2879,6 @@ VNA_SHELL_FUNCTION(cmd_help)
  */
 
 // Check Serial connection requirements
-#ifdef __USE_SERIAL_CONSOLE__
-#if HAL_USE_SERIAL == FALSE
-#error "For serial console need HAL_USE_SERIAL as TRUE in halconf.h"
-#endif
-
-// Before start process command from shell, need select input stream
-#define PREPARE_STREAM shell_stream = VNA_MODE(VNA_MODE_CONNECTION) ? (BaseSequentialStream *)&SD1 : (BaseSequentialStream *)&SDU1;
-
-// Update Serial connection speed and settings
-void shell_update_speed(uint32_t speed){
-  config._serial_speed = speed;
-  // Update Serial speed settings
-  sdSetBaudrate(&SD1, speed);
-}
-
-// Check USB connection status
-static bool usb_IsActive(void){
-  return usbGetDriverStateI(&USBD1) == USB_ACTIVE;
-}
-
-// Reset shell I/O queue
-void shell_reset_console(void){
-  // Reset I/O queue over USB (for USB need also connect/disconnect)
-  if (usb_IsActive()){
-    if (VNA_MODE(VNA_MODE_CONNECTION))
-      sduDisconnectI(&SDU1);
-    else
-      sduConfigureHookI(&SDU1);
-  }
-  // Reset I/O queue over Serial
-  qResetI(&SD1.oqueue);
-  qResetI(&SD1.iqueue);
-  // Prepare I/O for shell_stream
-  PREPARE_STREAM;
-}
-
-// Check active connection for Shell
-static bool shell_check_connect(void){
-  // Serial connection always active
-  if (VNA_MODE(VNA_MODE_CONNECTION))
-    return true;
-  // USB connection can be USB_SUSPENDED
-  return usb_IsActive();
-}
-
-static void shell_init_connection(void){
-  osalThreadQueueObjectInit(&shell_thread);
-/*
- * Initializes and start serial-over-USB CDC driver SDU1, connected to USBD1
- */
-  sduObjectInit(&SDU1);
-  sduStart(&SDU1, &serusbcfg);
-  SerialConfig s_config = {config._serial_speed, 0, USART_CR2_STOP1_BITS, 0 };
-  sdStart(&SD1, &s_config);
-/*
- * Set Serial speed settings for SD1
- */
-  shell_update_speed(config._serial_speed);
-
-/*
- * Activates the USB driver and then the USB bus pull-up on D+.
- * Note, a delay is inserted in order to not have to disconnect the cable
- * after a reset.
- */
-  usbDisconnectBus(&USBD1);
-  chThdSleepMilliseconds(100);
-  usbStart(&USBD1, &usbcfg);
-  usbConnectBus(&USBD1);
-
-  shell_reset_console();
-}
-
-#else
 // Only USB console, shell_stream always on USB
 #define PREPARE_STREAM shell_stream = (BaseSequentialStream *)&SDU1;
 
@@ -3213,7 +2910,6 @@ static void shell_init_connection(void){
  */
   PREPARE_STREAM;
 }
-#endif
 
 static const VNAShellCommand *VNAShell_parceLine(char *line){
   // Parse and execute line
@@ -3452,9 +3148,7 @@ int main(void)
 #ifdef __USE_SD_CARD__
   disk_initialize(0);
 #endif
-#ifdef __DT_SD_CAL__
   caldata_sd_enable();          // calibrations on the card from here (load_settings() had only flash)
-#endif
 
 /*
  * I2C bus run on work speed
@@ -3534,7 +3228,7 @@ VNA_SHELL_FUNCTION(cmd_dtlog)
 }
 
 // dtcal: list the calibration slots; dtcal N: print slot N's error terms as hex
-// (exact float bits), for building a typical-H4 default calibration
+// (exact float bits), e.g. for building default calibrations
 VNA_SHELL_FUNCTION(cmd_dtcal)
 {
   if (argc < 1) {
@@ -3547,14 +3241,9 @@ VNA_SHELL_FUNCTION(cmd_dtcal)
     return;
   }
   int id = my_atoi(argv[0]);
-#ifdef __DT_SD_CAL__
   // The error terms are on the card: only the loaded slot (this shell thread must not use the card)
   const properties_t *p = (id >= 0 && id == lastsaveid) ? &current_props : NULL;
   if (!p) { shell_printf("slot %d not loaded (recall %d first)" VNA_SHELL_NEWLINE_STR, id, id); return; }
-#else
-  const properties_t *p = (id >= 0 && id < SAVEAREA_MAX) ? get_properties(id) : NULL;
-  if (!p) { shell_printf("no slot %d" VNA_SHELL_NEWLINE_STR, id); return; }
-#endif
   shell_printf("DTCAL %d %u %u %d %x %d" VNA_SHELL_NEWLINE_STR, id, p->_cal_frequency0, p->_cal_frequency1,
                p->_cal_sweep_points, p->_cal_status, CAL_TYPE_COUNT);
   for (int k = 0; k < CAL_TYPE_COUNT; k++)

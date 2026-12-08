@@ -115,10 +115,6 @@ static char *ulong_freq(char *p, pfreq_t freq, int precision) {
   // Set format (every 3 digits add ' ' up to GHz)
   uint32_t format = 0b100100100100100;
   do {
-#ifdef ARM_MATH_CM4
-    uint32_t c = freq % 10;
-    freq/= 10;
-#else
     // Fast and compact division uint32_t on 10, using shifts, result:
     // c = freq % 10
     // freq = freq / 10;
@@ -135,7 +131,6 @@ static char *ulong_freq(char *p, pfreq_t freq, int precision) {
       freq++;
       c -= 10;
     }
-#endif
     *--q = c + '0';
     if (freq == 0) break;
     // Add spaces, calculate prefix

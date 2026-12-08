@@ -44,13 +44,13 @@ jobs:
         run: node flasher/test/dfuse.test.mjs
 
       - name: Build the NanoVNA-H firmware
-        run: make DT_H=1 VERSION="DT-H-${GITHUB_SHA::7}" -j"$(nproc)"
+        run: make VERSION="DT-H-${GITHUB_SHA::7}" -j"$(nproc)"
 
       - name: Assemble the site
         run: |
           mkdir -p _site/firmware
           cp flasher/index.html flasher/app.js flasher/dfuse.js flasher/style.css _site/
-          cp build/H-DT.bin _site/firmware/NanoVNA-H_DipStick.bin
+          cp build/DipStick-H.bin _site/firmware/NanoVNA-H_DipStick.bin
           DT=$(grep -o 'M.version = "DT-[0-9.]*' vna_modules/dt_ui.c | grep -o 'DT-[0-9.]*')
           python3 - "$DT" <<'EOF'
           import json, os, sys, hashlib, datetime

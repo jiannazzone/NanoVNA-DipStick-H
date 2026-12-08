@@ -132,7 +132,6 @@ static const int16_t sincos_tbl[48][2] = {
 #error "Need check/rebuild sin cos table for DAC"
 #endif
 
-#ifndef __USE_DSP__
 // Define DSP accumulator value type
 typedef float acc_t;
 typedef float measure_t;
@@ -164,49 +163,6 @@ dsp_process(audio_sample_t *capture, size_t length)
   acc_ref_s += ref_s;
   acc_ref_c += ref_c;
 }
-
-#else
-// Define DSP accumulator value type
-typedef int64_t acc_t;
-typedef float measure_t;
-static acc_t acc_samp_s;
-static acc_t acc_samp_c;
-static acc_t acc_ref_s;
-static acc_t acc_ref_c;
-// Cortex M4 DSP instruction use
-#include "dsp.h"
-void
-dsp_process(audio_sample_t *capture, size_t length)
-{
-  uint32_t i = 0;
-//  int64_t samp_s = 0;
-//  int64_t samp_c = 0;
-//  int64_t ref_s = 0;
-//  int64_t ref_c = 0;
-
-  do{
-    int32_t sc = ((int32_t *)sincos_tbl)[i];
-    int32_t sr = ((int32_t *)capture)[i];
-// int32_t acc DSP functions, but int32 can overflow
-//    samp_s = __smlatb(sr, sc, samp_s); // samp_s+= smp * sin
-//    samp_c = __smlatt(sr, sc, samp_c); // samp_c+= smp * cos
-//    ref_s  = __smlabb(sr, sc, ref_s);  //  ref_s+= ref * sin
-//    ref_c  = __smlabt(sr, sc, ref_c);  //  ref_s+= ref * cos
-// int64_t acc DSP functions
-    acc_samp_s= __smlaltb(acc_samp_s, sr, sc ); // samp_s+= smp * sin
-    acc_samp_c= __smlaltt(acc_samp_c, sr, sc ); // samp_c+= smp * cos
-    acc_ref_s = __smlalbb( acc_ref_s, sr, sc ); //  ref_s+= ref * sin
-    acc_ref_c = __smlalbt( acc_ref_c, sr, sc ); //  ref_s+= ref * cos
-    i++;
-  } while (i < length/2);
-
-// Accumulate result, for faster calc and prevent overflow reduce size to int32_t
-//  acc_samp_s+= (int32_t)(samp_s>>4);
-//  acc_samp_c+= (int32_t)(samp_c>>4);
-//  acc_ref_s += (int32_t)( ref_s>>4);
-//  acc_ref_c += (int32_t)( ref_c>>4);
-}
-#endif
 
 void
 calculate_gamma(float *gamma)

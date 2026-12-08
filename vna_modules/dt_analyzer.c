@@ -13,7 +13,6 @@
  * the Free Software Foundation; either version 3, or (at your option)
  * any later version.
  */
-#ifdef __DT_ANALYZER__
 
 //------------------------------------------------------------------------------
 // Band presets (ITU Region 2 / US edges). Menu groups: see DT_BAND_* in nanovna.h
@@ -358,70 +357,12 @@ uint32_t dt_old_checksum(const uint32_t *p, uint32_t len) {   // same sum as dat
   return v;
 }
 
-#if defined(NANOVNA_F303)
-#define DT_OLD_SLOTS   7
-#define DT_OLD_SIZE    0x4000
-#define DT_OLD_POINTS  401
-#define DT_OLD_BASE    (FLASH_START_ADDRESS + FLASH_TOTAL_SIZE - SAVE_CONFIG_SIZE - DT_OLD_SLOTS * DT_OLD_SIZE)
-
-_Static_assert(offsetof(properties_t, _cal_data) + CAL_TYPE_COUNT * DT_OLD_POINTS * 8 + 4 <= DT_OLD_SIZE, "stock record fits its slot");
-
-
-int dt_import_old_cal(void) {
-  const uint32_t hdr = offsetof(properties_t, _cal_data);
-  const uint32_t len = hdr + CAL_TYPE_COUNT * DT_OLD_POINTS * 2 * sizeof(float);
-  int done = 0;
-  for (int j = 0; j < DT_OLD_SLOTS; j++) {
-    const uint8_t *src = (const uint8_t *)(DT_OLD_BASE + j * DT_OLD_SIZE);
-    const properties_t *h = (const properties_t *)src;        // header fields only
-    if (h->magic != PROPERTIES_MAGIC || !(h->_cal_status & CALSTAT_APPLY)) { DT_LOG("import %d: none", j); continue; }
-    int n_old = h->_cal_sweep_points;
-    if (n_old < 2 || n_old > DT_OLD_POINTS || h->_cal_frequency1 <= h->_cal_frequency0) continue;
-    if (dt_old_checksum((const uint32_t *)src, len) != *(const uint32_t *)(src + len)) { DT_LOG("import %d: bad sum", j); continue; }
-    // Already here (imported before, or the same range calibrated again)?
-    bool have = false;
-    for (int id = 0; id < SAVEAREA_MAX && !have; id++) {
-      const properties_t *p = get_properties(id);
-      have = p && p->_cal_frequency0 == h->_cal_frequency0 && p->_cal_frequency1 == h->_cal_frequency1;
-    }
-    if (have) { DT_LOG("import %d: have %u-%u", j, h->_cal_frequency0, h->_cal_frequency1); continue; }
-    int dst = -1;                                             // a free slot, from the top
-    for (int id = SAVEAREA_MAX - 1; id >= 0 && dst < 0; id--) if (!get_properties(id)) dst = id;
-    if (dst < 0) break;
-    memcpy(&current_props, src, hdr);
-    int n_new = n_old <= SWEEP_POINTS_MAX ? n_old : SWEEP_POINTS_MAX;
-    const float *oc = (const float *)(src + hdr);              // [CAL_TYPE_COUNT][DT_OLD_POINTS][2]
-    for (int k = 0; k < CAL_TYPE_COUNT; k++)
-      for (int i = 0; i < n_new; i++) {
-        // same frequency grid, fewer points: linear between the two nearest old points
-        uint32_t num = (uint32_t)i * (n_old - 1);
-        int a = num / (n_new - 1), b = a + 1 < n_old ? a + 1 : a;
-        float t = (float)(num % (n_new - 1)) / (float)(n_new - 1);
-        for (int c = 0; c < 2; c++)
-          current_props._cal_data[k][i][c] = oc[(k * DT_OLD_POINTS + a) * 2 + c] * (1.0f - t) +
-                                             oc[(k * DT_OLD_POINTS + b) * 2 + c] * t;
-      }
-    current_props._cal_sweep_points = n_new;
-    if (current_props._sweep_points > SWEEP_POINTS_MAX) current_props._sweep_points = SWEEP_POINTS_MAX;
-    for (int m = 0; m < MARKERS_MAX; m++)                     // marker positions from the longer sweep
-      if (current_props._markers[m].index >= n_new) current_props._markers[m].index = n_new - 1;
-    current_props._reserved = DT_CAL_IMPORTED;
-    dt_cal_repair();
-    caldata_save(dst);
-    DT_LOG("import %d: %u-%u %dpt -> slot %d", j, h->_cal_frequency0, h->_cal_frequency1, n_old, dst);
-    done++;
-  }
-  if (done) { int s = dt_any_cal_slot(); if (s >= 0) load_properties(s); }
-  return done;
-}
-#elif defined(NANOVNA_H_DT)
 // NanoVNA-H: no import from the previous firmware yet (TODO: NanoVNA-D / NanoVNA-X layouts)
 int dt_import_old_cal(void) { return 0; }
-#endif
 
 //------------------------------------------------------------------------------
 // Calibration spike repair. Right after the signal generator changes mode
-// (300 MHz on the H4) the first few readings can be taken before it settles,
+// (at 300 MHz) the first few readings can be taken before it settles,
 // leaving a short run of nonsense error terms. Any point more than 0.1 away
 // from the median of its 7 neighbours is replaced by a straight line between
 // the nearest good points. Real steps between modes are far smaller than that.
@@ -486,4 +427,3 @@ int dt_select_band(int b) {
   return slot;
 }
 
-#endif // __DT_ANALYZER__

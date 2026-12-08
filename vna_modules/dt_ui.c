@@ -3,32 +3,27 @@
  *
  * Included at the end of ui.c so it can use the button and touch helpers.
  * Screens are drawn by dt_screens.c from a dt_model_t that this file fills
- * from the live firmware state. On the H4 this is the whole interface: the
- * NanoVNA-D Classic screens are not built (see dt_plot.c).
+ * from the live firmware state. This is the whole interface: NanoVNA-D's
+ * classic screens are not built (see dt_plot.c).
  *
  * GPL v3 or later, same as NanoVNA-D.
  */
-#ifdef __DT_UI__
 #include "dt_screens.h"
 
 void lcd_set_rotation(uint8_t r);
 void lcd_set_flip(bool flip);
-#define DT_ROT_PORTRAIT      3     // MADCTL MX: ports on top (H4 turned a quarter turn clockwise)
-#define DT_ROT_PORTRAIT_ALT  1     // the other portrait orientation, selectable in Settings
+#define DT_ROT_PORTRAIT      3     // MADCTL MX: portrait with the ports at the bottom (Settings > Screen: Flipped)
+#define DT_ROT_PORTRAIT_ALT  1     // the other portrait: ports on top, the default
 
 // Settings kept in the config's spare bytes, so the config layout does not change
 #define DT_CFG_THEME     config._reserved[0]
 #define DT_CFG_FLAGS     config._reserved[1]
 #define DT_CFG_BAND      config._reserved[2]   // last band used + 1 (0 = none)
 #define DT_FLAG_ROT_ALT  0x01
-// The portrait drawn: DT_ROT_PORTRAIT_ALT when true. The H's LCD is mounted the
-// other way round from the H4's, so there "Ports on top" (the flag clear) is the
-// alternative one. Only the picture: touch and jog are the same on both.
-#ifdef NANOVNA_H_DT
+// The portrait drawn: DT_ROT_PORTRAIT_ALT ("Ports on top") while the flag is
+// clear. (DipStick, written for the H4, has them the other way round; the H's
+// LCD is mounted the other way up.) Touch and jog follow the flag itself.
 #define DT_ROT_ALT_ON() (!(DT_CFG_FLAGS & DT_FLAG_ROT_ALT))
-#else
-#define DT_ROT_ALT_ON() ((DT_CFG_FLAGS & DT_FLAG_ROT_ALT) != 0)
-#endif
 #define DT_FLAG_JOG_REV  0x02
 #define DT_FLAG_CLASSIC  0x04      // old: start in Classic Mode (Classic is gone; ignored)
 #define DT_FLAG_IMPORTED 0x08      // stock-layout calibrations already looked for
@@ -61,11 +56,7 @@ enum { M_CHECK, M_MULTI, M_TUNE, M_CABLE, M_SAVED, M_SWR, M_SMITH, M_RX, M_CAL, 
 // Settings entries
 // The H has no Firmware update item: entering DFU from the firmware hangs it.
 // Hold the jog switch while switching on instead.
-#ifdef NANOVNA_H_DT
-enum { S_THEME, S_BRIGHT, S_SCREEN, S_JOG, S_TOUCH, S_REF, S_GEN, S_BACKUP, S_RESTORE, S_ABOUT, S_COUNT };
-#else
-enum { S_THEME, S_BRIGHT, S_SCREEN, S_JOG, S_TOUCH, S_REF, S_GEN, S_BACKUP, S_RESTORE, S_DFU, S_ABOUT, S_COUNT };
-#endif
+enum { S_THEME, S_SCREEN, S_JOG, S_TOUCH, S_REF, S_GEN, S_BACKUP, S_RESTORE, S_ABOUT, S_COUNT };
 
 typedef struct { const char *name, *span; freq_t lo, hi; uint8_t slot; } dt_calrange_t;
 static const dt_calrange_t dt_cal_ranges[] = {
@@ -324,7 +315,7 @@ static const char *const dt_menu_notes[M_COUNT] = {
   "Impedance on the Smith chart, with the 2:1 circle and a marker.",
   "Resistance and reactance across the band, with a marker.",
   "Step-by-step open, short and load calibration on PORT 1.",
-  "Theme, brightness, screen orientation, jog direction, touch calibration and SD backup.",
+  "Theme, screen orientation, jog direction, touch calibration and SD backup.",
 };
 
 // Help pages: '#' starts a heading line, '\n' a new paragraph
@@ -332,9 +323,6 @@ static const char *dt_help_text(uint8_t view) {
   switch (view) {
   case V_MENU:     return "#GETTING AROUND\nRoll the jog to move (hold it to keep going), push it to open. Hold the push to go back. You can also tap rows and the keys along the bottom. Tap a title with a ? for its help page.\n"
                           "#FIRST TIME\nCalibrate once per range with the OPEN, SHORT and LOAD from the box."
-#ifndef NANOVNA_H_DT
-                          " Until then the built-in STARTER calibrations give rough readings."
-#endif
                           ;
   case V_CHECK:    return "#ANTENNA CHECK\nThe big number is the SWR at your TARGET frequency, rated GOOD / OK / HIGH and in stars. BEST SWR shows the lowest point of the sweep and where it is.\n"
                           "#TRIMMING\nSHORTEN means the dip is below your target: the antenna is too long. LENGTHEN means it is too short. Roll the jog to move the target, tap TARGET to reset it.\n"
@@ -520,11 +508,8 @@ static void dt_build_model(void) {
     break;
   }
   case V_SETTINGS: {
-    static char bright[8];
-    char *p = dt_fmt_uint(bright, config._brightness); p[0] = '%'; p[1] = 0;
     M.screen = DT_SCR_LIST; M.title = "SETTINGS";
     M.items[S_THEME].label = "Theme";               M.items[S_THEME].value = dt_themes[M.theme].name;
-    M.items[S_BRIGHT].label = "Brightness";         M.items[S_BRIGHT].value = bright;
     M.items[S_SCREEN].label = "Screen";             M.items[S_SCREEN].value = (DT_CFG_FLAGS & DT_FLAG_ROT_ALT) ? "Flipped" : "Ports on top";
     M.items[S_JOG].label = "Jog direction";         M.items[S_JOG].value = (DT_CFG_FLAGS & DT_FLAG_JOG_REV) ? "Reversed" : "Normal";
     M.items[S_TOUCH].label = "Touch calibration";   M.items[S_TOUCH].value = "landscape";
@@ -535,18 +520,11 @@ static void dt_build_model(void) {
     M.items[S_REF].label = "Reference";             M.items[S_REF].value = (DT_CFG_FLAGS & DT_FLAG_Z75) ? "75 " OHM : "50 " OHM;
     { static const char *const gen[3] = {"Si5351", "MS5351", "SWC5351"};
       M.items[S_GEN].label = "Generator chip";      M.items[S_GEN].value = gen[config._band_mode < 3 ? config._band_mode : 0]; }
-#ifndef NANOVNA_H_DT
-    M.items[S_DFU].label = "Firmware update";       M.items[S_DFU].value = U.dfu_armed ? "press again" : "DFU mode";
-    M.items[S_DFU].value_warn = U.dfu_armed;
-#endif
     M.items[S_ABOUT].label = "About";
     M.n_items = S_COUNT;
     M.note = U.sel == S_BACKUP || U.sel == S_RESTORE
            ? "Calibrations go to the card's DIPSTICK folder, one file per slot. Restore puts them back."
-           : U.sel == S_GEN ? "Must match the H4's oscillator chip (most new ones are MS5351). Wrong = bad readings above 300 MHz."
-#ifndef NANOVNA_H_DT
-           : U.sel == S_DFU ? "Press twice: the screen goes dark, ready for a new firmware over USB. Switch off and on to cancel."
-#endif
+           : U.sel == S_GEN ? "Must match the H's oscillator chip (most new ones are MS5351). Wrong = bad readings above 300 MHz."
            : U.sel == S_REF ? "75 " OHM " for TV coax and 75 " OHM " antennas. Calibrate with the usual 50 " OHM " LOAD."
            : "CHANGE steps through each setting. Screen: pick Flipped if the picture is upside down with the ports on top.";
     dt_set_keys("UP", "DOWN", "BACK", "CHANGE");
@@ -709,11 +687,11 @@ static void dt_flush(int y, int h, const uint16_t *buf) {
 }
 
 static void dt_render(void) {
-  // DipStick's own drawing memory. (It used to borrow the classic plot's
-  // trace_index, but that shrinks with the point count: about 4 KB at 201.)
-  // 8020 bytes on the H4; a 64-bit host (the simulator) has bigger primitives
-  // (pointers), so it gets the same room for points and text
+  // DipStick's drawing memory: part of spi_buffer on the H. The simulator has
+  // no spi_buffer and gets a buffer of its own; a 64-bit host has bigger
+  // primitives (pointers), so it gets the same room for points and text.
 #ifdef DT_GFX_IN_SPI_BUFFER
+#define DT_STRIP_ROWS 1                                // rows drawn and sent at a time
   // NanoVNA-H: no RAM of its own. spi_buffer is free while a frame is built and
   // drawn (the card's buffers there are only used between frames): its start is
   // the strip that lcd_bulk sends, the rest holds the display list.
@@ -770,45 +748,10 @@ bool dt_ui_draw(uint16_t redraw) {
 }
 
 //------------------------------------------------------------------------------
-// Enter / leave
+// Enter / leave. There are no built-in starter calibrations (DipStick's were
+// measured on an H4, and they would not fit); starter files on the SD card
+// (DIPSTICK/SLOTn.CAL) load at power-on, as FROM SD.
 //------------------------------------------------------------------------------
-//------------------------------------------------------------------------------
-// Built-in starter calibrations: a range with no calibration at all gets one in
-// its preset slot (only if that slot is free). Calibrating the range replaces it.
-// Not on the NanoVNA-H: they were measured on an H4, whose front end is not the
-// H's, and they would take 3.7 KB of flash it does not have. Starter files on
-// the SD card (DIPSTICK/SLOTn.CAL) still load at power-on, as FROM SD.
-//------------------------------------------------------------------------------
-#ifdef NANOVNA_H_DT
-static void dt_install_starters(void) {}
-#else
-#include "dt_starter.c"
-
-static void dt_install_starters(void) {
-  bool any = false;
-  for (int k = 0; k < DT_STARTER_COUNT; k++) {
-    const dt_starter_t *s = &dt_starters[k];
-    const properties_t *p = get_properties(s->slot);
-    // A starter from DT-1.02 or earlier had OPEN and SHORT swapped: replace it
-    bool stale = p && p->_reserved == DT_CAL_STARTER && p->_cal_data[CAL_SHORT][0][0] != s->e[2][0][0];
-    if (!stale && (dt_cal_slot_for(s->f0, s->f1) >= 0 || p != NULL)) continue;
-    cal_frequency0 = s->f0;
-    cal_frequency1 = s->f1;
-    cal_sweep_points = DT_STARTER_POINTS;
-    cal_status = CALSTAT_ED | CALSTAT_ES | CALSTAT_ER | CALSTAT_APPLY;
-    for (int i = 0; i < DT_STARTER_POINTS; i++) {
-      for (int t = 0; t < 3; t++) { cal_data[t][i][0] = s->e[t][i][0]; cal_data[t][i][1] = s->e[t][i][1]; }
-      cal_data[CAL_THRU][i][0] = 1; cal_data[CAL_THRU][i][1] = 0;     // ET
-      cal_data[CAL_ISOLN][i][0] = 0; cal_data[CAL_ISOLN][i][1] = 0;   // EX
-    }
-    current_props._reserved = DT_CAL_STARTER;
-    caldata_save(s->slot);
-    DT_LOG("starter cal -> slot %d", s->slot);
-    any = true;
-  }
-  if (any) { int sl = dt_any_cal_slot(); if (sl >= 0) load_properties(sl); }
-}
-#endif
 
 void dt_ui_enter(void) {
   U.active = true;
@@ -826,8 +769,6 @@ void dt_ui_start(void) {
   }
   // Nothing calibrated at all: starter calibrations from the card, if there are any
   if (dt_any_cal_slot() < 0) { int n = dt_sd_restore(DT_CAL_FROM_SD); DT_LOG("sd starter %d", n); (void)n; }
-  // Ranges still with nothing: the built-in starter calibrations
-  dt_install_starters();
   dt_ui_enter();
   // Power up on the last band used, if its calibration is still there
   int b = (int)DT_CFG_BAND - 1;
@@ -866,7 +807,7 @@ static float dt_mag(const float *v) { return vna_sqrtf(v[0] * v[0] + v[1] * v[1]
 // 4 = the SHORT step shows the earlier OPEN was really a LOAD.
 // Open and short read 180 degrees apart at every frequency (internal wiring
 // shifts both equally), and a load reads far smaller than either.
-// Above 300 MHz the H4's raw signal is much weaker (the generator runs on
+// Above 300 MHz the H's raw signal is much weaker (the generator runs on
 // harmonics), so an OPEN can read as small as a LOAD does lower down. With
 // nothing to compare against yet, the OPEN step only judges points up to
 // 300 MHz; above that, the SHORT step compares the two.
@@ -1146,28 +1087,10 @@ static void dt_sd_name(char *n, int id) { strcpy(n, "DIPSTICK/SLOT0.CAL"); n[13]
 
 // Returns the number of slots written, or -1 with no card
 static int dt_sd_backup(void) {
-#ifdef __DT_SD_CAL__
   // Calibrations already live on the card: only what was saved without it is copied
   int n = caldata_sd_sync();
   DT_LOG("sd sync %d", n);
   return n;
-#else
-  char name[20];
-  if (f_mount(fs_volume, "", 1) != FR_OK) return -1;
-  f_mkdir("DIPSTICK");                             // fine if it is already there
-  int n = 0;
-  for (int id = 0; id < SAVEAREA_MAX; id++) {
-    const properties_t *p = get_properties(id);
-    dt_sd_name(name, id);
-    if (!p) { f_unlink(name); continue; }          // empty slot: no stale file
-    UINT w = 0;
-    if (f_open(fs_file, name, FA_CREATE_ALWAYS | FA_WRITE) != FR_OK) continue;
-    f_write(fs_file, p, sizeof(properties_t), &w);
-    if (f_close(fs_file) == FR_OK && w == sizeof(properties_t)) n++;
-  }
-  DT_LOG("sd backup %d", n);
-  return n;
-#endif
 }
 
 // Each valid DIPSTICK/SLOTn.CAL goes back into slot n; mark != 0 labels them.
@@ -1283,7 +1206,7 @@ static void dt_kp_enter(uint32_t unit) {
   freq_t f = dt_kp_value(unit);
   if (!U.kp[0]) { dt_go(V_TUNE, 0); return; }      // nothing typed: back unchanged
   if (f < DT_KP_MIN || f > FREQUENCY_MAX) {
-    U.kp_err = f && f < DT_KP_MIN ? "Too low: 10 kHz or more" : "Too high for the H4";
+    U.kp_err = f && f < DT_KP_MIN ? "Too low: 10 kHz or more" : "Too high for the H";
     U.dirty = true;
     return;
   }
@@ -1334,25 +1257,12 @@ static void dt_select(void) {
   case V_SETTINGS:
     switch (U.sel) {
       case S_THEME:  DT_CFG_THEME = (DT_CFG_THEME & 0xF0) | ((DT_THEME_IDX + 1) % DT_THEME_COUNT); break;
-      case S_BRIGHT: config._brightness = config._brightness >= 100 ? 25 : config._brightness + 25 - config._brightness % 25;
-#ifdef __LCD_BRIGHTNESS__
-                     lcd_setBrightness(config._brightness);
-#endif
-                     break;
       case S_SCREEN: DT_CFG_FLAGS ^= DT_FLAG_ROT_ALT; dt_apply_rotation(); break;
       case S_JOG:    DT_CFG_FLAGS ^= DT_FLAG_JOG_REV; break;
       case S_TOUCH:  dt_touch_calibrate(); break;
       case S_REF:    DT_CFG_FLAGS ^= DT_FLAG_Z75; break;
       case S_GEN:    if (++config._band_mode >= 3) config._band_mode = 0;
                      si5351_set_band_mode(config._band_mode); break;
-#ifndef NANOVNA_H_DT
-      case S_DFU:
-        if (!U.dfu_armed) { U.dfu_armed = 1; U.dirty = true; return; }   // first press asks
-#ifdef __DFU_SOFTWARE_MODE__
-        ui_enter_dfu();
-#endif
-        return;
-#endif
       case S_BACKUP:  U.sd_armed = 0; dt_sd_result(dt_sd_backup(), " saved"); U.dirty = true; return;
       case S_RESTORE:
         if (!U.sd_armed) { U.sd_armed = 1; U.sd_msg = NULL; U.dirty = true; return; }   // first press asks
@@ -1586,7 +1496,7 @@ static void dt_ui_input(void) {
     }
     // The jog's UP/DOWN are for the landscape screen. Turned on its side with the
     // ports on top, rolling the wheel up sends DOWN, so swap them; the flipped
-    // screen turns the H4 over and swaps them back. Settings > Jog reverses both.
+    // screen turns the H over and swaps them back. Settings > Jog reverses both.
     int d = (status & EVT_UP) ? 1 : (status & EVT_DOWN) ? -1 : 0;
     if (DT_CFG_FLAGS & DT_FLAG_ROT_ALT) d = -d;
     if (DT_CFG_FLAGS & DT_FLAG_JOG_REV) d = -d;
@@ -1603,4 +1513,3 @@ static void dt_ui_input(void) {
   }
   if (U.dirty && U.active) dt_render();
 }
-#endif // __DT_UI__

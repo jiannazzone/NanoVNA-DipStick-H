@@ -6,25 +6,12 @@ export TZ := UTC
 # NOTE: Can be overridden externally.
 #
 
-#Build target
-ifeq ($(TARGET),)
-  TARGET = F072
-endif
-# DipStick's fonts (the DT_H build swaps in the H's, below)
-DT_FONTS = vna_modules/dt_fonts.c
-#TARGET=F303
+# DipStick for the 2.8" NanoVNA-H (STM32F072)
 
 # Compiler options here.
 ifeq ($(USE_OPT),)
- ifeq ($(TARGET),F303)
-USE_OPT = -O2 -fno-inline-small-functions -ggdb -fomit-frame-pointer -falign-functions=16 --specs=nano.specs -fstack-usage -std=c11
-#USE_OPT+=-fstack-protector-strong
- else ifeq ($(DT_H),1)
-# DipStick on the H: optimised for size to fit 116 KB (the hot paths stay -O2, below)
+# Optimised for size to fit 116 KB (the hot paths stay -O2, below)
 USE_OPT = -Os -fno-inline-small-functions -ggdb -fomit-frame-pointer --specs=nano.specs -fstack-usage -std=c11
- else
-USE_OPT = -O2 -fno-inline-small-functions -ggdb -fomit-frame-pointer -falign-functions=16 --specs=nano.specs -fstack-usage -std=c11
- endif
 endif
 # additional options, use math optimisations
 USE_OPT+= -ffast-math -fsingle-precision-constant
@@ -85,10 +72,6 @@ endif
 ##############################################################################
 # Architecture or project specific options
 #
-ifeq ($(TARGET),F303)
-  USE_FPU = hard
-endif
-
 # Stack size to be allocated to the Cortex-M process stack. This stack is
 # the stack used by the main() thread.
 ifeq ($(USE_PROCESS_STACKSIZE),)
@@ -108,11 +91,7 @@ endif
 #
 
 # Define project name here
-ifeq ($(TARGET),F303)
-  PROJECT = H4
-else
-  PROJECT = H
-endif
+PROJECT = DipStick-H
 
 # Imported source files and paths
 #CHIBIOS = ../ChibiOS-RT
@@ -120,37 +99,22 @@ CHIBIOS = ChibiOS
 PROJ = .
 # Startup files.
 # HAL-OSAL files (optional).
-ifeq ($(TARGET),F303)
- include $(CHIBIOS)/os/common/startup/ARMCMx/compilers/GCC/mk/startup_stm32f3xx.mk
- include $(CHIBIOS)/os/hal/hal.mk
- include $(CHIBIOS)/os/hal/ports/STM32/STM32F3xx/platform.mk
- include NANOVNA_STM32_F303/board.mk
-else
- include $(CHIBIOS)/os/common/startup/ARMCMx/compilers/GCC/mk/startup_stm32f0xx.mk
- include $(CHIBIOS)/os/hal/hal.mk
- include $(CHIBIOS)/os/hal/ports/STM32/STM32F0xx/platform.mk
- include NANOVNA_STM32_F072/board.mk
-endif
+include $(CHIBIOS)/os/common/startup/ARMCMx/compilers/GCC/mk/startup_stm32f0xx.mk
+include $(CHIBIOS)/os/hal/hal.mk
+include $(CHIBIOS)/os/hal/ports/STM32/STM32F0xx/platform.mk
+include NANOVNA_STM32_F072/board.mk
 
 include $(CHIBIOS)/os/hal/osal/rt/osal.mk
 # RTOS files (optional).
 include $(CHIBIOS)/os/rt/rt.mk
-ifeq ($(TARGET),F303)
-include $(CHIBIOS)/os/common/ports/ARMCMx/compilers/GCC/mk/port_v7m.mk
-else
 include $(CHIBIOS)/os/common/ports/ARMCMx/compilers/GCC/mk/port_v6m.mk
-endif
 # Other files (optional).
 #include $(CHIBIOS)/test/rt/test.mk
 include $(CHIBIOS)/os/hal/lib/streams/streams.mk
 #include $(CHIBIOS)/os/various/shell/shell.mk
 
 # Define linker script file here
-ifeq ($(TARGET),F303)
- LDSCRIPT= NANOVNA_STM32_F303/STM32F303xC.ld
-else
- LDSCRIPT= NANOVNA_STM32_F072/STM32F072xB.ld
-endif
+LDSCRIPT= NANOVNA_STM32_F072/STM32F072xB.ld
 
 # C sources that can be compiled in ARM or THUMB mode depending on the global
 # setting.
@@ -164,14 +128,10 @@ CSRC = $(STARTUPSRC) \
        $(STREAMSSRC) \
        FatFs/ff.c \
        FatFs/ffunicode.c \
-       fonts/numfont16x22.c \
-       fonts/Font5x7.c \
        fonts/Font6x10.c \
-       fonts/Font7x11b.c \
-       fonts/Font11x14.c \
        usbcfg.c \
        main.c common.c si5351.c tlv320aic3204.c dsp.c plot.c ui.c lcd.c data_storage.c hardware.c vna_math.c \
-       vna_modules/dt_gfx.c $(DT_FONTS) vna_modules/dt_screens.c
+       vna_modules/dt_gfx.c vna_modules/dt_fonts.c vna_modules/dt_screens.c
 
 # C++ sources that can be compiled in ARM or THUMB mode depending on the global
 # setting.
@@ -212,11 +172,7 @@ INCDIR = $(STARTUPINC) $(KERNINC) $(PORTINC) $(OSALINC) \
 # Compiler settings
 #
 
-ifeq ($(TARGET),F303)
- MCU  = cortex-m4
-else
- MCU  = cortex-m0
-endif
+MCU  = cortex-m0
 
 #TRGT = arm-elf-
 TRGT = arm-none-eabi-
@@ -257,27 +213,12 @@ CPPWARN = -Wall -Wextra -Wundef
 #
 
 # List all user C define here, like -D_DEBUG=1
-ifeq ($(TARGET),F303)
- UDEFS = -DARM_MATH_CM4 -DVERSION=\"$(VERSION)\" -DNANOVNA_F303 -D__DT_BUILD__
-else
- UDEFS = -DARM_MATH_CM0 -DVERSION=\"$(VERSION)\" 
-endif
-# DipStick on the 2.8" NanoVNA-H (F072): make DT_H=1 (default H build stays stock NanoVNA-D)
-ifeq ($(DT_H),1)
- ifneq ($(TARGET),F303)
-  UDEFS+= -D__DT_BUILD__ -DNANOVNA_H_DT -D__DT_SD_CAL__
-  # DipStick's display list in spi_buffer (no RAM of its own); limits from the simulator's peaks
-  UDEFS+= -DDT_GFX_IN_SPI_BUFFER -DDT_STRIP_ROWS=1 -DDT_MAX_PRIMS=108 -DDT_MAX_POINTS=420
-  # The 2.8" LCD: the 320 x 480 layout drawn at 240 x 320, with fonts cut for it
-  UDEFS+= -DDT_LCD_W=240 -DDT_LCD_H=320
-  DT_FONTS = vna_modules/dt_fonts_240.c
-  PROJECT = H-DT
-  LDSCRIPT = NANOVNA_STM32_F072/STM32F072xB-DT.ld
- endif
-endif
+UDEFS = -DARM_MATH_CM0 -DVERSION=\"$(VERSION)\"
+# DipStick's display list lives in spi_buffer (no RAM of its own; the simulator has its own)
+UDEFS+= -DDT_GFX_IN_SPI_BUFFER
 #Enable if use RTC and need auto select source LSE or LSI
 UDEFS+= -DVNA_AUTO_SELECT_RTC_SOURCE
-# DipStick debug build (crash screen + dtlog): make TARGET=F303 DT_DEBUG=1
+# Debug build (crash screen + dtlog): make DT_DEBUG=1
 ifeq ($(DT_DEBUG),1)
  UDEFS+= -DDT_DEBUG
 endif
@@ -304,23 +245,16 @@ ULIBS = -lm
 RULESPATH = $(CHIBIOS)/os/common/startup/ARMCMx/compilers/GCC
 include $(RULESPATH)/rules.mk
 
-ifeq ($(DT_H),1)
 # Speed where it counts: sample processing in the I2S interrupt, and drawing
-# (the H redraws in 1-row strips). COPT follows OPT, so this -O2 wins.
+# (redrawn in 1-row strips). COPT follows OPT, so this -O2 wins.
 $(OBJDIR)/dsp.o $(OBJDIR)/dt_gfx.o $(OBJDIR)/lcd.o: COPT += -O2
-endif
 
+# Put the H in DFU mode first (hold the jog in while switching on), then switch
+# it off and on once this finishes
 flash: build/$(PROJECT).bin
-	dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D build/$(PROJECT).bin
-
-dfu:
-	-@printf "reset dfu\r" >/dev/cu.usbmodem401
+	dfu-util -d 0483:df11 -a 0 -s 0x08000000 -D build/$(PROJECT).bin
 
 TAGS: Makefile
-ifeq ($(TARGET),F303)
-	@etags *.[ch] NANOVNA_STM32_F303/*.[ch] $(shell find ChibiOS/os/hal/ports/STM32/STM32F3xx ChibiOS/os -name \*.\[ch\] -print) 
-else
-	@etags *.[ch] NANOVNA_STM32_F072/*.[ch] $(shell find ChibiOS/os/hal/ports/STM32/STM32F0xx ChibiOS/os -name \*.\[ch\] -print) 
-endif
+	@etags *.[ch] NANOVNA_STM32_F072/*.[ch] $(shell find ChibiOS/os/hal/ports/STM32/STM32F0xx ChibiOS/os -name \*.\[ch\] -print)
 	@ls -l TAGS
 

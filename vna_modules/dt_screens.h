@@ -1,6 +1,6 @@
 /*
  * Dude Tested UI screens. Builds each screen's display list from a plain data
- * model (dt_model_t), so the same code draws on the NanoVNA-H4 and on a PC.
+ * model (dt_model_t), so the same code draws on the NanoVNA-H and on a PC.
  * GPL v3 or later, same as NanoVNA-D.
  */
 #pragma once
@@ -149,12 +149,8 @@ void dt_screen_build(const dt_model_t *m);
 
 // Layout constants shared with touch handling
 #define DT_STATUS_H   22
-// The soft keys: 36 px tall on the H4; on the H 48 layout px (32 on its LCD), easier to hit
-#if DT_SCALED
+// The soft keys: 48 layout px tall (32 on the LCD), easy to hit
 #define DT_KEYS_Y     432
-#else
-#define DT_KEYS_Y     444
-#endif
 #define DT_KEYS_H     (DT_H - DT_KEYS_Y)
 #define DT_MENU_ROW_H 36
 #define DT_CHECK_ROW_H    29                              // Antenna Check detail rows
@@ -173,11 +169,7 @@ int dt_chart_hit(const dt_model_t *m, int x, int y);
 #define DT_KP_LEN     10
 #define DT_KP_MIN     10000                             // 10 kHz
 #define DT_KP_Y       128
-#if DT_SCALED
 #define DT_KP_ROW_H   73                                // clear of the H's taller keys
-#else
-#define DT_KP_ROW_H   76
-#endif
 // Key under a touch: '0'-'9', '.', '<' (backspace) or 0 for none
 char dt_kp_key_at(int x, int y);
 #define DT_KEY_DOWN   "\x01"

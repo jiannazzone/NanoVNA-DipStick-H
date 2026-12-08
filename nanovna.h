@@ -22,48 +22,27 @@
 #include "ch.h"
 
 // Define LCD display driver and size
-#if defined(NANOVNA_F303)
-#define LCD_DRIVER_ST7796S
-#define LCD_480x320
-#else
 // Used auto detect from ILI9341 or ST7789
 #define LCD_DRIVER_ILI9341
 #define LCD_DRIVER_ST7789
 #define LCD_320x240
-#endif
 
 // Enable DMA mode for send data to LCD (Need enable HAL_USE_SPI in halconf.h)
 #define __USE_DISPLAY_DMA__
-// LCD or hardware allow change brightness, add menu item for this
-#if defined(NANOVNA_F303)
-#define __LCD_BRIGHTNESS__
-#else
-//#define __LCD_BRIGHTNESS__
-#endif
-// Use DAC (in H4 used for brightness used DAC, so need enable __LCD_BRIGHTNESS__ for it)
+// Use the DAC
 //#define __VNA_ENABLE_DAC__
 // Allow enter to DFU from menu or command
 #define __DFU_SOFTWARE_MODE__
 // Add RTC clock support
 #define __USE_RTC__
-// Add RTC backup registers support (restores the last sweep at power-on).
-// Off on the H4: DipStick picks the band itself, and a restored point count
-// from a 401-point build could overrun the 201-point arrays.
-#ifndef __DT_BUILD__
-#define __USE_BACKUP__
-#endif
+// No RTC backup registers support (restoring the last sweep at power-on):
+// DipStick picks the band itself.
 // Add SD card support, req enable RTC (additional settings for file system see FatFS lib ffconf.h)
 #define __USE_SD_CARD__
 // Use unique serial string for USB
 #define __USB_UID__
 // If enabled serial in halconf.h, possible enable serial console control (off in the DT build: USB still works)
-#ifndef __DT_BUILD__
-#define __USE_SERIAL_CONSOLE__
-#endif
 // Add show y grid line values option
-#ifndef __DT_BUILD__   // Classic-only grid values: off in DipStick to fit
-#define __USE_GRID_VALUES__
-#endif
 // Add remote desktop option
 #define __REMOTE_DESKTOP__
 // Add RLE8 compression capture image format
@@ -81,24 +60,13 @@
 // Use cache for window function used by FFT (but need FFT_SIZE*sizeof(float) RAM)
 //#define USE_FFT_WINDOW_BUFFER
 // Enable data smooth option
-#ifndef __DT_BUILD__   // Classic-only data smoothing: off in DipStick to fit
-#define __USE_SMOOTH__
-#endif
 // Enable optional change digit separator for locales (dot or comma, need for correct work some external software)
 #define __DIGIT_SEPARATOR__
 // Use table for frequency list (if disabled use real time calc)
 //#define __USE_FREQ_TABLE__
 // Enable DSP instruction (support only by Cortex M4 and higher)
-#ifdef ARM_MATH_CM4
-#define __USE_DSP__
-#endif
 // Add measure module option (allow made some measure calculations on data)
 #define __VNA_MEASURE_MODULE__
-// DipStick only: the H4 build has no Classic Mode. DipStick draws every screen;
-// the NanoVNA-D graph engine, menus and keypads are not built (see dt_plot.c)
-#ifdef __DT_BUILD__
-#define __DT_ONLY__
-#endif
 // Add Z normalization feature
 //#define __VNA_Z_RENORMALIZATION__
 
@@ -109,68 +77,19 @@
 #ifdef __USE_SD_CARD__
 // Allow run commands from SD card (config.ini in root)
 #define __SD_CARD_LOAD__
-// Classic-only SD extras, left out of the H4 build to make room for DipStick
-#ifndef __DT_BUILD__
-// Allow screenshots in TIFF format
-#define __SD_CARD_DUMP_TIFF__
-// Allow dump firmware to SD card
-#define __SD_CARD_DUMP_FIRMWARE__
-#endif
-// Enable SD card file browser, and allow load files from it (Classic only, not on the H4)
-#ifndef __DT_BUILD__
-#define __SD_FILE_BROWSER__
-#endif
 #endif
 
 // If measure module enabled, add submodules
 #ifdef __VNA_MEASURE_MODULE__
 // Add LC match function
 #define __USE_LC_MATCHING__
-// Enable Series measure option (lab feature, off in the Dude Tested build to free flash)
-#ifndef __DT_BUILD__
-#define __S21_MEASURE__
-#endif
 // Enable S11 cable measure option
 #define __S11_CABLE_MEASURE__
-// Enable S11 resonance search option
-#ifndef __DT_BUILD__   // Classic-only resonance search: off in DipStick to fit
-#define __S11_RESONANCE_MEASURE__
-#endif
-// Dude Tested antenna analyzer screen + ham band presets
-// (H4 only for now; the 2.8" H needs the lite feature profile to fit)
-#if defined(__DT_BUILD__)
-#define __DT_ANALYZER__
-#endif
 #endif
 
 /*
  * Hardware depends options for VNA
  */
-#if defined(NANOVNA_F303)
-// Define ADC sample rate in kilobyte (can be 48k, 96k, 192k, 384k)
-//#define AUDIO_ADC_FREQ_K        768
-//#define AUDIO_ADC_FREQ_K        384
-#define AUDIO_ADC_FREQ_K        192
-//#define AUDIO_ADC_FREQ_K        96
-//#define AUDIO_ADC_FREQ_K        48
-
-// Define sample count for one step measure
-#define AUDIO_SAMPLES_COUNT   (48)
-//#define AUDIO_SAMPLES_COUNT   (96)
-//#define AUDIO_SAMPLES_COUNT   (192)
-
-// Frequency offset, depend from AUDIO_ADC_FREQ settings (need aligned table)
-// Use real time build table (undef for use constant, see comments)
-// Constant tables build only for AUDIO_SAMPLES_COUNT = 48
-#define USE_VARIABLE_OFFSET
-
-// Maximum sweep point count (limit by flash and RAM size)
-// DipStick: 201 is plenty for antenna work (a RigExpert draws 100) and halves
-// the RAM and flash each calibration needs. Stock NanoVNA-D has 401.
-#define SWEEP_POINTS_MAX         201
-
-#define AUDIO_ADC_FREQ_K1        384
-#else
 //#define AUDIO_ADC_FREQ_K        768
 //#define AUDIO_ADC_FREQ_K        384
 #define AUDIO_ADC_FREQ_K        192
@@ -189,14 +108,11 @@
 
 // Maximum sweep point count (limit by flash and RAM size)
 #define SWEEP_POINTS_MAX         101
-#endif
 // Minimum sweep point count
 #define SWEEP_POINTS_MIN         21
 
-// Dirty hack for H4 ADC speed in version screen (Need for correct work NanoVNA-App)
-#ifndef AUDIO_ADC_FREQ_K1
+// ADC rate reported in the version string (NanoVNA-App reads it)
 #define AUDIO_ADC_FREQ_K1        AUDIO_ADC_FREQ_K
-#endif
 
 /*
  * main.c
@@ -285,23 +201,9 @@
 typedef uint32_t freq_t;
 
 // Optional sweep point (in UI menu)
-#if SWEEP_POINTS_MAX >=401
-#define POINTS_SET_COUNT       5
-#define POINTS_SET             {51, 101, 201, 301, SWEEP_POINTS_MAX}
-#define POINTS_COUNT_DEFAULT   SWEEP_POINTS_MAX
-#elif SWEEP_POINTS_MAX >=301
-#define POINTS_SET_COUNT       4
-#define POINTS_SET             {51, 101, 201, SWEEP_POINTS_MAX}
-#define POINTS_COUNT_DEFAULT   SWEEP_POINTS_MAX
-#elif SWEEP_POINTS_MAX >=201
-#define POINTS_SET_COUNT       3
-#define POINTS_SET             {51, 101, SWEEP_POINTS_MAX}
-#define POINTS_COUNT_DEFAULT   SWEEP_POINTS_MAX
-#elif SWEEP_POINTS_MAX >=101
 #define POINTS_SET_COUNT       2
 #define POINTS_SET             {51, SWEEP_POINTS_MAX}
 #define POINTS_COUNT_DEFAULT   SWEEP_POINTS_MAX
-#endif
 
 extern float measured[2][SWEEP_POINTS_MAX][2];
 
@@ -332,11 +234,7 @@ extern float measured[2][SWEEP_POINTS_MAX][2];
 #define ETERM_ET 3 /* error term transmission tracking */
 #define ETERM_EX 4 /* error term isolation */
 
-#if   SWEEP_POINTS_MAX <= 256
 #define FFT_SIZE   256
-#elif SWEEP_POINTS_MAX <= 512
-#define FFT_SIZE   512
-#endif
 
 void cal_collect(uint16_t type);
 void cal_done(void);
@@ -379,10 +277,6 @@ void pause_sweep(void);
 void toggle_sweep(void);
 int  load_properties(uint32_t id);
 
-#ifdef __USE_BACKUP__
-void update_backup_data(void);
-#endif
-
 void set_sweep_points(uint16_t points);
 
 bool sd_card_load_config(void);
@@ -418,17 +312,6 @@ extern const char *info_about[];
  */
 // Enable si5351 timing command, used for debug align times
 //#define ENABLE_SI5351_TIMINGS
-#if defined(NANOVNA_F303)
-// Generator ready delays, values in us
-#define DELAY_BAND_1_2           US2ST( 100)   // Delay for bands 1-2
-#define DELAY_BAND_3_4           US2ST( 120)   // Delay for bands 3-4
-#define DELAY_BANDCHANGE         US2ST(2000)   // Band changes need set additional delay after reset PLL
-#define DELAY_CHANNEL_CHANGE     US2ST( 100)   // Switch channel delay
-#define DELAY_SWEEP_START        US2ST(2000)   // Delay at sweep start
-// Delay after set new PLL values in ms, and send reset
-#define DELAY_RESET_PLL_BEFORE            0    //    0 (0 for disabled)
-#define DELAY_RESET_PLL_AFTER          4000    // 4000 (0 for disabled)
-#else
 // Generator ready delays, values in us
 #define DELAY_BAND_1_2           US2ST( 100)   // 0 Delay for bands 1-2
 #define DELAY_BAND_3_4           US2ST( 140)   // 1 Delay for bands 3-4
@@ -438,7 +321,6 @@ extern const char *info_about[];
 // Delay after before/after set new PLL values in ms
 #define DELAY_RESET_PLL_BEFORE            0    // 5    0 (0 for disabled)
 #define DELAY_RESET_PLL_AFTER          4000    // 6 4000 (0 for disabled)
-#endif
 
 /*
  * dsp.c
@@ -520,7 +402,6 @@ void tlv320aic3204_write_reg(uint8_t page, uint8_t reg, uint8_t data);
  * plot.c
  */
 // LCD display size settings
-#ifdef LCD_320x240 // 320x240 display plot definitions
 #define LCD_WIDTH                   320
 #define LCD_HEIGHT                  240
 
@@ -573,62 +454,6 @@ void tlv320aic3204_write_reg(uint8_t page, uint8_t reg, uint8_t data);
 #define FREQUENCIES_XPOS2           (LCD_WIDTH - sFONT_STR_WIDTH(23))
 #define FREQUENCIES_XPOS3           (LCD_WIDTH/2 + OFFSETX - sFONT_STR_WIDTH(16) / 2)
 #define FREQUENCIES_YPOS            (AREA_HEIGHT_NORMAL)
-#endif // end 320x240 display plot definitions
-
-#ifdef LCD_480x320 // 480x320 display definitions
-#define LCD_WIDTH                   480
-#define LCD_HEIGHT                  320
-
-// Define maximum distance in pixel for pickup marker (can be bigger for big displays)
-#define MARKER_PICKUP_DISTANCE       30
-// Used marker image settings
-#define _USE_MARKER_SET_              2
-// Used font settings
-#define _USE_FONT_                    2
-#define _USE_SMALL_FONT_              2
-
-// Plot area size settings
-// Offset of plot area (size of additional info at left side)
-#define OFFSETX                      15
-#define OFFSETY                       0
-
-// Grid count, must divide
-//#define NGRIDY                     10
-#define NGRIDY                        8
-
-// Plot area WIDTH better be n*(POINTS_COUNT-1)
-#define WIDTH                       455
-// Plot area HEIGHT = NGRIDY * GRIDY
-#define HEIGHT                      304
-
-// GRIDX calculated depends from frequency span
-// GRIDY depend from HEIGHT and NGRIDY, must be integer
-#define GRIDY                       (HEIGHT / NGRIDY)
-
-// Need for reference marker draw
-#define CELLOFFSETX                   5
-#define AREA_WIDTH_NORMAL           (CELLOFFSETX + WIDTH  + 1 + 4)
-#define AREA_HEIGHT_NORMAL          (              HEIGHT + 1)
-
-// Smith/polar chart
-#define P_CENTER_X                  (CELLOFFSETX + WIDTH/2)
-#define P_CENTER_Y                  (HEIGHT/2)
-#define P_RADIUS                    (HEIGHT/2)
-
-// Other settings (battery/calibration/frequency text position)
-// Battery icon position
-#define BATTERY_ICON_POSX             3
-#define BATTERY_ICON_POSY             2
-
-// Calibration text coordinates
-#define CALIBRATION_INFO_POSX         0
-#define CALIBRATION_INFO_POSY       100
-
-#define FREQUENCIES_XPOS1           OFFSETX
-#define FREQUENCIES_XPOS2           (LCD_WIDTH - sFONT_STR_WIDTH(22))
-#define FREQUENCIES_XPOS3           (LCD_WIDTH/2 + OFFSETX - sFONT_STR_WIDTH(14) / 2)
-#define FREQUENCIES_YPOS            (AREA_HEIGHT_NORMAL + 2)
-#endif // end 480x320 display plot definitions
 
 // UI size defines
 // Text offset in menu
@@ -683,17 +508,6 @@ void tlv320aic3204_write_reg(uint8_t page, uint8_t reg, uint8_t data);
 #define KPF_Y_OFFSET             (LCD_HEIGHT - NUM_INPUT_HEIGHT - 4 * KPF_HEIGHT)  // text keypad Y offset
 #endif
 
-#if _USE_FONT_ == 0
-extern const uint8_t x5x7_bits[];
-#define FONT_START_CHAR   0x16
-#define FONT_WIDTH           5
-#define FONT_GET_HEIGHT      7
-#define FONT_STR_WIDTH(n)    ((n)*FONT_WIDTH)
-#define FONT_STR_HEIGHT      8
-#define FONT_GET_DATA(ch)    (  &x5x7_bits[(ch-FONT_START_CHAR)*FONT_GET_HEIGHT])
-#define FONT_GET_WIDTH(ch)   (8-(x5x7_bits[(ch-FONT_START_CHAR)*FONT_GET_HEIGHT]&0x7))
-
-#elif _USE_FONT_ == 1
 extern const uint8_t x6x10_bits[];
 #define FONT_START_CHAR   0x16
 #define FONT_WIDTH           6
@@ -703,28 +517,6 @@ extern const uint8_t x6x10_bits[];
 #define FONT_GET_DATA(ch)   (  &x6x10_bits[(ch-FONT_START_CHAR)*FONT_GET_HEIGHT])
 #define FONT_GET_WIDTH(ch)  (8-(x6x10_bits[(ch-FONT_START_CHAR)*FONT_GET_HEIGHT]&0x7))
 
-#elif _USE_FONT_ == 2
-extern const uint8_t x7x11b_bits[];
-#define FONT_START_CHAR   0x16
-#define FONT_WIDTH           7
-#define FONT_GET_HEIGHT     11
-#define FONT_STR_WIDTH(n)   ((n)*FONT_WIDTH)
-#define FONT_STR_HEIGHT     11
-#define FONT_GET_DATA(ch)   (  &x7x11b_bits[(ch-FONT_START_CHAR)*FONT_GET_HEIGHT])
-#define FONT_GET_WIDTH(ch)  (8-(x7x11b_bits[(ch-FONT_START_CHAR)*FONT_GET_HEIGHT]&7))
-
-#elif _USE_FONT_ == 3
-extern const uint8_t x11x14_bits[];
-#define FONT_START_CHAR   0x16
-#define FONT_WIDTH          11
-#define FONT_GET_HEIGHT     14
-#define FONT_STR_WIDTH(n)   ((n)*FONT_WIDTH)
-#define FONT_STR_HEIGHT     16
-#define FONT_GET_DATA(ch)   (   &x11x14_bits[(ch-FONT_START_CHAR)*2*FONT_GET_HEIGHT  ])
-#define FONT_GET_WIDTH(ch)  (14-(x11x14_bits[(ch-FONT_START_CHAR)*2*FONT_GET_HEIGHT+1]&0x7))
-#endif
-
-#if _USE_SMALL_FONT_ == 0
 extern const uint8_t x5x7_bits[];
 #define sFONT_START_CHAR   0x16
 #define sFONT_WIDTH           5
@@ -734,44 +526,9 @@ extern const uint8_t x5x7_bits[];
 #define sFONT_GET_DATA(ch)    (  &x5x7_bits[(ch-sFONT_START_CHAR)*sFONT_GET_HEIGHT])
 #define sFONT_GET_WIDTH(ch)   (8-(x5x7_bits[(ch-sFONT_START_CHAR)*sFONT_GET_HEIGHT]&0x7))
 
-#elif _USE_SMALL_FONT_ == 1
-extern const uint8_t x6x10_bits[];
-#define sFONT_START_CHAR   0x16
-#define sFONT_WIDTH           6
-#define sFONT_GET_HEIGHT     10
-#define sFONT_STR_WIDTH(n)   ((n)*sFONT_WIDTH)
-#define sFONT_STR_HEIGHT     11
-#define sFONT_GET_DATA(ch)   (  &x6x10_bits[(ch-sFONT_START_CHAR)*sFONT_GET_HEIGHT])
-#define sFONT_GET_WIDTH(ch)  (8-(x6x10_bits[(ch-sFONT_START_CHAR)*sFONT_GET_HEIGHT]&0x7))
-
-#elif _USE_SMALL_FONT_ == 2
-extern const uint8_t x7x11b_bits[];
-#define sFONT_START_CHAR   0x16
-#define sFONT_WIDTH           7
-#define sFONT_GET_HEIGHT     11
-#define sFONT_STR_WIDTH(n)   ((n)*sFONT_WIDTH)
-#define sFONT_STR_HEIGHT     11
-#define sFONT_GET_DATA(ch)   (  &x7x11b_bits[(ch-sFONT_START_CHAR)*sFONT_GET_HEIGHT])
-#define sFONT_GET_WIDTH(ch)  (8-(x7x11b_bits[(ch-sFONT_START_CHAR)*sFONT_GET_HEIGHT]&7))
-
-#elif _USE_SMALL_FONT_ == 3
-extern const uint8_t x11x14_bits[];
-#define sFONT_START_CHAR   0x16
-#define sFONT_WIDTH          11
-#define sFONT_GET_HEIGHT     14
-#define sFONT_STR_WIDTH(n)   ((n)*sFONT_WIDTH)
-#define sFONT_STR_HEIGHT     16
-#define sFONT_GET_DATA(ch)   (   &x11x14_bits[(ch-sFONT_START_CHAR)*2*sFONT_GET_HEIGHT  ])
-#define sFONT_GET_WIDTH(ch)  (14-(x11x14_bits[(ch-sFONT_START_CHAR)*2*sFONT_GET_HEIGHT+1]&0x7))
-#endif
-
-#if _USE_FONT_ != _USE_SMALL_FONT_
  // Font type defines
  enum {FONT_SMALL = 0, FONT_NORMAL};
  void    lcd_set_font(int type);
-#else
- #define lcd_set_font(type) {}
-#endif
 
 extern const uint8_t numfont16x22[];
 #define NUM_FONT_GET_WIDTH      16
@@ -811,10 +568,6 @@ enum {
  #define STR_MEASURE_WIDTH  (FONT_WIDTH * 10)
 // String Height (need 2 + 0..4 string)
  #define STR_MEASURE_HEIGHT (FONT_STR_HEIGHT + 1)
-#endif
-
-#ifdef __USE_GRID_VALUES__
-#define GRID_X_TEXT   (WIDTH - sFONT_STR_WIDTH(5))
 #endif
 
 // Render control chars
@@ -949,26 +702,14 @@ enum {LM_MARKER, LM_SEARCH, LM_FREQ_0, LM_FREQ_1, LM_EDELAY};
 //
 enum {
   VNA_MODE_AUTO_NAME = 0,// Auto name for files
-#ifdef __USE_SMOOTH__
-  VNA_MODE_SMOOTH,       // Smooth function (0: Geom, 1: Arith)
-#endif
-#ifdef __USE_SERIAL_CONSOLE__
-  VNA_MODE_CONNECTION,   // Connection flag (0: USB, 1: SERIAL)
-#endif
   VNA_MODE_SEARCH,       // Marker search mode (0: max, 1: min)
   VNA_MODE_SHOW_GRID,    // Show grid values
   VNA_MODE_DOT_GRID,     // Dotted grid lines
-#ifdef __USE_BACKUP__
-  VNA_MODE_BACKUP,       // Made backup settings (save some settings after power off)
-#endif
 #ifdef __FLIP_DISPLAY__
   VNA_MODE_FLIP_DISPLAY, // Flip display
 #endif
 #ifdef __DIGIT_SEPARATOR__
   VNA_MODE_SEPARATOR,    // Comma or dot digit separator (0: dot, 1: comma)
-#endif
-#ifdef __SD_CARD_DUMP_TIFF__
-  VNA_MODE_TIFF,         // Save screenshot format (0: bmp, 1: tiff)
 #endif
 #ifdef __USB_UID__
   VNA_MODE_USB_UID       // Use unique serial string for USB
@@ -986,24 +727,12 @@ enum {
 #ifdef __USE_LC_MATCHING__
   MEASURE_LC_MATH,
 #endif
-#ifdef __S21_MEASURE__
-  MEASURE_SHUNT_LC,
-  MEASURE_SERIES_LC,
-  MEASURE_SERIES_XTAL,
-  MEASURE_FILTER,
-#endif
 #ifdef __S11_CABLE_MEASURE__
   MEASURE_S11_CABLE,
 #endif
-#ifdef __S11_RESONANCE_MEASURE__
-  MEASURE_S11_RESONANCE,
-#endif
-#ifdef __DT_ANALYZER__
   MEASURE_DT_ANALYZER,
-#endif
   MEASURE_END
 };
-#ifdef __DT_ANALYZER__
 typedef struct {
   freq_t lo, hi;
   const char *name;
@@ -1067,15 +796,13 @@ void  dt_point(int i, float *gr, float *gi, float *r, float *x);
 // SWR and impedance R + jX at the sweep point nearest f
 void  dt_at_freq(freq_t f, float *swr, float *r, float *x);
 float dt_swr_at_freq(freq_t f);
-// Full-screen DT interface (portrait)
-#define __DT_UI__
+// DipStick's full-screen interface (portrait)
 bool dt_ui_active(void);
 bool dt_ui_draw(uint16_t redraw);   // called from draw_all(), true if it drew the screen
 void dt_ui_start(void);             // called once at boot
 void dt_ui_enter(void);             // switch from the classic screens to the DT screens
 void *plot_scratch_memory(uint32_t *size);
 void dt_sweep_now(freq_t lo, freq_t hi, uint16_t points);
-#endif
 
 #endif
 
@@ -1229,7 +956,6 @@ void marker_search_dir(int16_t from, int16_t dir);
 #endif
 
 // Custom display driver panel definitions for ILI9341
-#if defined(LCD_DRIVER_ILI9341) || defined(LCD_DRIVER_ST7789)
 // LCD touch settings
 #define DEFAULT_TOUCH_CONFIG {530, 795, 3460, 3350}    // 2.8 inch LCD panel
 // Define LCD pixel format (8 or 16 bit)
@@ -1239,20 +965,6 @@ void marker_search_dir(int16_t from, int16_t dir);
 #define DEFAULT_BRIGHTNESS  70
 // Data size for one pixel data read from display in bytes
 #define LCD_RX_PIXEL_SIZE  3
-#endif
-
-// Custom display driver panel definitions for ST7796S
-#ifdef LCD_DRIVER_ST7796S
-// LCD touch settings
-#define DEFAULT_TOUCH_CONFIG {380, 665, 3600, 3450 }  // 4.0 inch LCD panel
-// Define LCD pixel format (8 or 16 bit)
-//#define LCD_8BIT_MODE
-#define LCD_16BIT_MODE
-// Default LCD brightness if display support it
-#define DEFAULT_BRIGHTNESS  70
-// Data size for one pixel data read from display in bytes
-#define LCD_RX_PIXEL_SIZE  2
-#endif
 
 // For 8 bit color displays pixel data definitions
 #ifdef LCD_8BIT_MODE
@@ -1532,10 +1244,8 @@ int caldata_recall(uint32_t id);
 // On the SD build (__DT_SD_CAL__) only the header (fields before _cal_data) is
 // valid: the error terms are on the card until caldata_recall() loads them.
 const properties_t *get_properties(uint32_t id);
-#ifdef __DT_SD_CAL__
 void caldata_sd_enable(void);   // SPI and the card are up: calibrations may use it
 int  caldata_sd_sync(void);     // copy to the card what only flash has; slots on the card, -1 no card
-#endif
 
 int config_save(void);
 int config_recall(void);
@@ -1583,7 +1293,7 @@ int plot_printf(char *str, int, const char *fmt, ...);
 #define SWAP(type, x, y) {type t = x; x=y; y=t;}
 /*EOF*/
 
-// DipStick debug log: a no-op unless the H4 debug build defines it
+// DipStick debug log: a no-op unless the debug build (make DT_DEBUG=1) defines it
 #ifndef DT_LOG
 #define DT_LOG(...) do {} while (0)
 #endif

@@ -1,5 +1,5 @@
 /*
- * DipStick-only H4 build: what is left of plot.c.
+ * What is left of NanoVNA-D's plot.c.
  *
  * DipStick draws every screen itself (dt_screens.c), so the classic NanoVNA-D
  * graph engine, markers and measure screens are not built. The rest of the

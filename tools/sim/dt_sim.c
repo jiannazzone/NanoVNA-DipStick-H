@@ -1,4 +1,4 @@
-// PC simulator for the Dude Tested interface. Compiles the real
+// PC simulator for DipStick on the 2.8" NanoVNA-H. Compiles the real
 // vna_modules/dt_analyzer.c, dt_ui.c, dt_screens.c, dt_gfx.c and dt_fonts.c
 // against stand-ins for the NanoVNA hardware: a simulated antenna, calibration
 // parts on PORT 1, jog switch, touch screen and LCD. A script then walks every
@@ -11,33 +11,26 @@
 #include <math.h>
 #include <complex.h>
 #include <stddef.h>
+#include "dt_gfx.h"                   // the H's LCD size (DT_LCD_W x DT_LCD_H)
 
 //------------------------------------------------------------------------------
 // Firmware stand-ins
 //------------------------------------------------------------------------------
 typedef uint32_t freq_t;
 typedef uint32_t systime_t;
-#define SWEEP_POINTS_MAX 201
+#define SWEEP_POINTS_MAX 101
 #define SAVEAREA_MAX 7
 #define TRACES_MAX 4
-// The LCD, portrait: the H4's 320 x 480, or the H's with -DDT_LCD_W=240 -DDT_LCD_H=320
-// (then compile dt_fonts_240.c instead of dt_fonts.c)
-#ifndef DT_LCD_W
-#define DT_LCD_W 320
-#define DT_LCD_H 480
-#endif
-#define LCD_WIDTH DT_LCD_H            // landscape
-#define LCD_HEIGHT DT_LCD_W
-#ifndef SPI_BUFFER_SIZE
-#define SPI_BUFFER_SIZE 2048          // H mode (-DDT_GFX_IN_SPI_BUFFER): add 2 per primitive, host pointers are 4 bytes longer
-#endif
+#define LCD_WIDTH 320                 // the H's LCD, landscape (DipStick draws it portrait)
+#define LCD_HEIGHT 240
+#define SPI_BUFFER_SIZE 2048
 #define INFINITY_F INFINITY
 #define vna_isinff(x) isinf(x)
-#define vna_sqrtf(x) sqrtf(x)
+// The firmware's own math (vna_math.c), from libm here
+float vna_sqrtf(float x) { return sqrtf(x); }
+float vna_atan2f(float y, float x) { return atan2f(y, x); }
+float vna_log10f_x_10(float x) { return 10.0f * log10f(x); }
 #define MS2ST(ms) ((systime_t)(ms))
-#define __DT_ANALYZER__
-#define __DT_UI__
-#define __LCD_BRIGHTNESS__
 enum { ST_START, ST_STOP, ST_CENTER, ST_SPAN, ST_CW };
 #define SWEEP_POINTS_MIN 21
 #define FREQUENCY_MIN 600
@@ -89,10 +82,8 @@ typedef struct {
 #define DT_CAL_IMPORTED 0xD1
 #define DT_LOG(...) do {} while (0)
 #define DT_CAL_FROM_SD 0xD2
-#define DT_CAL_STARTER 0xD3
+#define DT_CAL_STARTER 0xD3                     // the H4's starter calibrations (none on the H)
 static struct { uint8_t _reserved; float _cal_data[5][SWEEP_POINTS_MAX][2]; } current_props;
-static int import_calls;
-static int dt_import_old_cal(void) { import_calls++; return 0; }
 
 static struct { uint8_t _reserved[4]; uint8_t _brightness; uint8_t _band_mode; } config = {{0}, 70, 0};
 static int band_mode_set = -1;
@@ -117,9 +108,7 @@ static freq_t getFrequencyStep(void) { return (frequency1 - frequency0) / (sweep
 static freq_t get_sweep_frequency(int t) { return t == ST_CENTER ? frequency0 / 2 + frequency1 / 2 : t == ST_START ? frequency0 : frequency1; }
 static float linear(const float *v) { return sqrtf(v[0] * v[0] + v[1] * v[1]); }
 #define VNA_PI 3.14159265358979323846f
-#define vna_atan2f atan2f
 static inline void vna_sincosf(float a, float *sn, float *cs) { a *= 2 * VNA_PI; *sn = sinf(a); *cs = cosf(a); }
-#define vna_log10f_x_10(x) (10.0f * log10f(x))
 typedef struct { uint8_t flags; float delay; float loss_lo, loss_hi; freq_t f_lo, f_hi; } dt_cable_t;   // as in nanovna.h
 #define DT_CABLE_VALID   0x01
 #define DT_CABLE_SHORT   0x02
@@ -128,7 +117,7 @@ typedef struct { uint8_t flags; float delay; float loss_lo, loss_hi; freq_t f_lo
 #define DT_CFG_FLAGS_RAW  config._reserved[1]
 #define DT_FLAG_Z75       0x10
 float dt_port_z(void);
-static void dt_rereference(const float *v, float *o);   // in dt_analyzer.c, as on the H4
+static void dt_rereference(const float *v, float *o);   // in dt_analyzer.c, as on the H
 static float swr(int i, const float *v) { (void)i; float g[2]; dt_rereference(v, g); float x = linear(g); return x > 0.99f ? INFINITY : (1 + x) / (1 - x); }
 static float resistance(int i, const float *v) { (void)i; float complex g = v[0] + I * v[1]; return crealf(50 * (1 + g) / (1 - g)); }
 static float reactance(int i, const float *v) { (void)i; float complex g = v[0] + I * v[1]; return cimagf(50 * (1 + g) / (1 - g)); }
@@ -160,7 +149,6 @@ static int adc_vbat_read(void) { return 3950; }
 static int config_save(void) { config_saves++; return 0; }
 static void lcd_set_rotation(uint8_t r) { rotation = r; }
 static void lcd_set_flip(bool f) { rotation = f ? 2 : 0; }
-static void lcd_setBrightness(int b) { brightness_set = b; }
 static void ui_mode_normal(void) { ui_mode = UI_NORMAL; }
 static void ui_touch_cal_exec(void) { touch_cal_runs++; }
 static void *plot_scratch_memory(uint32_t *size) { *size = sizeof scratch; return scratch; }
@@ -203,7 +191,7 @@ static double complex part_gamma(int part, double f) {
   return antenna_gamma(f);
 }
 // Raw (uncalibrated) reading: 0.93 gain and the internal path delay rotate the phase
-// weak_uhf: like a real H4 above 900 MHz, where the generator runs on harmonics and the raw signal is far weaker
+// weak_uhf: like a real H above 900 MHz, where the generator runs on harmonics and the raw signal is far weaker
 static int weak_uhf;
 static double complex raw_reading(int part, double f) {
   double gain = weak_uhf && f > 900e6 ? 0.15 : 0.93;
@@ -256,6 +244,10 @@ static void sim_flash_write(const void *buf) { memcpy(fake_flash, buf, DT_RESULT
 // Real firmware sources
 #include "../../vna_modules/dt_analyzer.c"
 #include "../../vna_modules/dt_ui.c"
+// The H's LCD is mounted the other way round from the H4's: "Ports on top" is
+// the alternative portrait
+#define PORTS_UP   DT_ROT_PORTRAIT_ALT
+#define PORTS_DOWN DT_ROT_PORTRAIT
 #undef main
 
 //------------------------------------------------------------------------------
@@ -310,34 +302,22 @@ static void row(int i) {
 int main(void) {
   printf("1. First power-on, nothing calibrated\n");
   dt_ui_start(); loop_once();
-  expect("first start looks for stock-layout calibrations once", import_calls == 1 && (DT_CFG_FLAGS & DT_FLAG_IMPORTED));
+  expect("first start marks the stock-layout import done", DT_CFG_FLAGS & DT_FLAG_IMPORTED);
   expect_view(V_MENU, M_CAL);
-  expect("rotation set to portrait", rotation == DT_ROT_PORTRAIT);
+  expect("rotation set to portrait, ports on top", rotation == PORTS_UP);
   dt_build_model(); expect("Calibrate says START HERE", !strcmp(M.items[M_CAL].value, "START HERE"));
   shot("menu_first_run");
-  expect("starter calibrations installed in the 3 preset slots", slot_used[0] && slot_used[1] && slot_used[2] &&
-         slots[0]._reserved == DT_CAL_STARTER && slots[1]._cal_frequency0 == 45000000 && slots[2]._cal_sweep_points == 51);
-  expect("named STARTER", !strcmp(dt_slot_name(0), "STARTER"));
-  expect("HF starter: OPEN and SHORT the right way round (ER > 0, ES < 0 at the H4's HF)",
-         slots[0]._cal_data[CAL_SHORT][0][0] > 0.5f && slots[0]._cal_data[CAL_OPEN][0][0] < -0.1f);
-  { properties_t keep = slots[0];                       // a DT-1.02 starter: OPEN and SHORT swapped
-    for (int t = 1; t <= 2; t++) for (int i = 0; i < 51; i++) { slots[0]._cal_data[t][i][0] *= -1; slots[0]._cal_data[t][i][1] *= -1; }
-    dt_install_starters();
-    expect("an old swapped starter is replaced on start", slots[0]._cal_data[CAL_SHORT][0][0] == keep._cal_data[CAL_SHORT][0][0]);
-    slots[0]._reserved = 0; slots[0]._cal_data[CAL_SHORT][0][0] = -0.75f; dt_install_starters();
-    expect("a calibration of your own is never touched", slots[0]._reserved == 0 && slots[0]._cal_data[CAL_SHORT][0][0] == -0.75f);
-    slots[0] = keep; }
+  expect("no calibrations installed: the H has no starters", !slot_used[0] && !slot_used[1] && !slot_used[2]);
+  dt_build_model(); expect("the menu says to calibrate first", M.note && strstr(M.note, "Start with Calibrate"));
   dt_select_band(5); dt_band = 5; dt_go(V_CHECK, 0); loop_once(); dt_build_model();
-  expect("20m measures straight away on the starter: STARTER CAL in the bar", M.cal == 2 && !M.uncal);
-  dt_render(); shot("check_starter");
+  expect("20m before any calibration: NO CAL in the bar, readings marked rough", M.cal == 0 && M.uncal);
+  dt_render(); shot("check_first_run");
   dt_band = -1; dt_go(V_MENU, M_CAL);
-  { int n0 = config_saves; dt_ui_start(); expect("no reinstall when starters are there", slots[0]._reserved == DT_CAL_STARTER); (void)n0; }
-  dt_go(V_MENU, M_CAL);
 
   printf("2. Calibrate HF ALL with the jog, including a wrong part\n");
   push(); expect_view(V_CAL_SETUP, 0); shot("cal_setup");
   push(); expect_view(V_CAL_STEP, -1); expect("step 1 OPEN", U.cal_step == 0);
-  expect("sweep set to 1.5-31 MHz, 201 points", frequency0 == 1500000 && frequency1 == 31000000 && sweep_points == 201);
+  expect("sweep set to 1.5-31 MHz, 101 points", frequency0 == 1500000 && frequency1 == 31000000 && sweep_points == 101);
   shot("cal_open");
   attached = PART_OPEN; push(); expect("OPEN accepted, now SHORT", U.cal_step == 1 && !U.cal_warn);
   attached = PART_OPEN; push(); expect("OPEN again on SHORT step is caught", U.cal_warn == 1); shot("cal_wrong_part");
@@ -345,14 +325,14 @@ int main(void) {
   attached = PART_SHORT; push(); expect("SHORT on LOAD step is caught", U.cal_warn == 2);
   attached = PART_LOAD; push(); expect_view(V_CAL_DONE, -1);
   expect("saved to slot 0", slot_used[0] && slots[0]._cal_frequency0 == 1500000 && (slots[0]._cal_status & CALSTAT_APPLY));
-  expect("your calibration replaced the HF starter", slots[0]._reserved != DT_CAL_STARTER && slots[0]._cal_sweep_points == 201);
+  expect("saved with 101 points", slots[0]._cal_sweep_points == 101);
   shot("cal_done");
 
   printf("3. Calibration on VHF/UHF and at UHF with a wrong part (phase rotates a lot at 900 MHz)\n");
   dt_go(V_CAL_SETUP, 2); dt_select(); expect("LoRa/33cm range", frequency0 == 800000000);
   attached = PART_OPEN; push(); attached = PART_LOAD; push(); expect("LOAD on SHORT step caught at UHF", U.cal_warn == 3);
   attached = PART_SHORT; push(); attached = PART_LOAD; push(); expect("slot 2 saved", slot_used[2]);
-  printf("3a. Weak signal above 900 MHz (23cm on a real H4)\n");
+  printf("3a. Weak signal above 900 MHz (23cm on a real H)\n");
   weak_uhf = 1;
   dt_go(V_CAL_SETUP, 2); dt_select();
   attached = PART_OPEN; push(); expect("weak OPEN accepted (not called a LOAD)", U.cal_step == 1 && !U.cal_warn);
@@ -454,16 +434,16 @@ int main(void) {
   long_push(); res[0] = (typeof(res[0])){14.05e6, 60, 12}; dt_go(V_CHECK, 0); loop_once();
 
   printf("4d. Calibration spike repair\n");
-  cal_sweep_points = 201;
-  for (int k = 0; k < 3; k++) for (int i = 0; i < 201; i++) {
+  cal_sweep_points = 101;
+  for (int k = 0; k < 3; k++) for (int i = 0; i < 101; i++) {
     current_props._cal_data[k][i][0] = 0.1f * k + 0.0005f * i; current_props._cal_data[k][i][1] = -0.05f + 0.0002f * i; }
-  current_props._cal_data[0][119][0] = 0.45f; current_props._cal_data[1][120][0] = -0.9f; current_props._cal_data[1][120][1] = -0.2f;
-  current_props._cal_data[2][121][0] = 1.45f; current_props._cal_data[2][122][0] = 1.30f;
+  current_props._cal_data[0][59][0] = 0.45f; current_props._cal_data[1][60][0] = -0.9f; current_props._cal_data[1][60][1] = -0.2f;
+  current_props._cal_data[2][61][0] = 1.45f; current_props._cal_data[2][62][0] = 1.30f;
   int fixed = dt_cal_repair();
   expect("4 spiked points repaired, nothing else", fixed == 4);
-  expect("repaired values sit on the line", fabsf(current_props._cal_data[0][119][0] - 0.0005f * 119) < 1e-4f &&
-         fabsf(current_props._cal_data[2][122][0] - (0.2f + 0.0005f * 122)) < 1e-4f);
-  for (int i = 0; i < 201; i++) current_props._cal_data[0][i][0] = (i < 100 ? 0.0f : 0.02f);   // a real small step stays
+  expect("repaired values sit on the line", fabsf(current_props._cal_data[0][59][0] - 0.0005f * 59) < 1e-4f &&
+         fabsf(current_props._cal_data[2][62][0] - (0.2f + 0.0005f * 62)) < 1e-4f);
+  for (int i = 0; i < 101; i++) current_props._cal_data[0][i][0] = (i < 50 ? 0.0f : 0.02f);   // a real small step stays
   expect("a small real step is left alone", dt_cal_repair() == 0);
 
   printf("4c. Tune mode\n");
@@ -574,7 +554,7 @@ int main(void) {
   { properties_t keep = slots[0];
     slot_used[0] = false; memset(&U, 0, sizeof U); dt_band = -1;
     dt_ui_start(); loop_once(); dt_build_model();
-    expect("if that calibration is gone, the HF starter fills in and 40m still opens", U.view == V_CHECK && dt_band == 3 && slots[0]._reserved == DT_CAL_STARTER && M.cal == 2);
+    expect("if that calibration is gone, it starts on the menu instead", U.view == V_MENU);
     slots[0] = keep; slot_used[0] = true; dt_select_band(3); }
 
   printf("9. Not calibrated warning on Antenna Check\n");
@@ -588,16 +568,14 @@ int main(void) {
   int saves = config_saves; push(); expect("theme changed and saved", DT_CFG_THEME == 1 && config_saves > saves);
   for (int i = 0; i < 4; i++) push();
   expect("theme cycles back", DT_CFG_THEME == 0);
-  jog(1); push(); expect("brightness 70 -> 75", config._brightness == 75 && brightness_set == 75);
-  push(); push(); expect("brightness 100 -> 25 wraps", config._brightness == 25); push(); push(); push();
-  jog(1); push(); expect("screen flipped", rotation == DT_ROT_PORTRAIT_ALT);
+  jog(1); push(); expect("screen flipped", rotation == PORTS_DOWN);
   jog(1); expect("flipped screen: same wheel turn now moves up", U.sel == S_SCREEN - 1);
   jog(-1); expect("and back down", U.sel == S_SCREEN);
-  push(); expect("screen back", rotation == DT_ROT_PORTRAIT);
+  push(); expect("screen back", rotation == PORTS_UP);
   jog(1); push(); expect("jog reversed", DT_CFG_FLAGS & DT_FLAG_JOG_REV);
   jog(1); expect("reversed jog moves up instead", U.sel == S_JOG - 1);
   jog(-1); push(); expect("jog normal again", !(DT_CFG_FLAGS & DT_FLAG_JOG_REV));
-  jog(1); push(); expect("touch calibration ran and portrait restored", touch_cal_runs == 1 && rotation == DT_ROT_PORTRAIT);
+  jog(1); push(); expect("touch calibration ran and portrait restored", touch_cal_runs == 1 && rotation == PORTS_UP);
   jog(1); expect_view(V_SETTINGS, S_REF); dt_build_model(); expect("Reference 50 ohm", !strcmp(M.items[S_REF].value, "50 " OHM));
   push(); dt_build_model(); expect("Reference 75 ohm", (DT_CFG_FLAGS & DT_FLAG_Z75) && !strcmp(M.items[S_REF].value, "75 " OHM) && M.z75);
   push(); expect("back to 50 ohm", !(DT_CFG_FLAGS & DT_FLAG_Z75));
@@ -610,10 +588,7 @@ int main(void) {
   push(); dt_build_model(); expect("Restore asks first", U.sd_armed && !strcmp(M.items[S_RESTORE].value, "press again"));
   push(); dt_build_model(); expect("second press tries, no card", !U.sd_armed && !strcmp(M.items[S_RESTORE].value, "no card"));
   push(); jog(-1); jog(1); expect("moving away disarms Restore", !U.sd_armed);
-  jog(1); expect_view(V_SETTINGS, S_DFU); push(); dt_build_model();
-  expect("Firmware update asks first", U.dfu_armed && !strcmp(M.items[S_DFU].value, "press again"));
-  shot("settings_dfu_armed");
-  jog(1); expect("moving away disarms it", !U.dfu_armed);
+  jog(1); expect_view(V_SETTINGS, S_ABOUT);     // no Firmware update item: hold the jog at power-on
   push(); expect_view(V_ABOUT, -1); shot("about");
   push(); expect_view(V_SETTINGS, S_ABOUT);
   long_push(); expect_view(V_MENU, M_SETTINGS);
@@ -621,7 +596,7 @@ int main(void) {
   printf("11. Charts (DipStick's own, portrait)\n");
   attached = PART_ANTENNA; dt_select_band(5); dt_band = 5;
   dt_go(V_MENU, M_SWR); push(); expect_view(V_CHART, -1);
-  expect("SWR chart, still DipStick, portrait", U.active && U.chart == DT_CHART_SWR && rotation == DT_ROT_PORTRAIT);
+  expect("SWR chart, still DipStick, portrait", U.active && U.chart == DT_CHART_SWR && rotation == PORTS_UP);
   loop_once(); dt_build_model();
   expect("101 samples over the band view", M.chart_n == DT_CHART_MAX && M.f0 == frequency0);
   expect("marker starts on the dip (~14.050 MHz, SWR 1.20)", fabs((double)M.mk_f - 14.05e6) < 40e3 && fabsf(M.swr - 1.2f) < 0.05f);
@@ -641,10 +616,9 @@ int main(void) {
   key(3); expect_view(V_MENU, M_RX);
   dt_go(V_CHART, 0); long_push(); expect_view(V_MENU, M_RX);
   { int b = dt_band; dt_band = -1; dt_go(V_MENU, M_SMITH); push(); expect_view(V_GROUPS, 0); dt_band = b; }
-  expect("no Classic Mode in the menu", M_COUNT == 10 && S_COUNT == 11);
+  expect("no Classic Mode in the menu", M_COUNT == 10 && S_COUNT == 9);
   DT_CFG_FLAGS |= DT_FLAG_CLASSIC; dt_ui_start(); expect("power-on starts DipStick even with the old Classic flag set", U.active);
   DT_CFG_FLAGS &= ~DT_FLAG_CLASSIC;
-  expect("later starts do not import again", import_calls == 1);
   slots[6] = slots[0]; slots[6]._reserved = DT_CAL_IMPORTED; slot_used[6] = true;
   expect("an imported slot is named IMPORTED", !strcmp(dt_slot_name(6), "IMPORTED"));
   slot_used[6] = false;

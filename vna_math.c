@@ -191,14 +191,7 @@ const float sin_table_256[256/4 + 1] = {
   #error "Need use bigger SIN table for this FFT/IFFT"
 #endif
 
-#ifdef ARM_MATH_CM4
-// Use CORTEX M4 rbit instruction (reverse bit order in 32bit value)
-static uint32_t reverse_bits(uint32_t x, int n) {
-  uint32_t result;
-   __asm volatile ("rbit %0, %1" : "=r" (result) : "r" (x) );
-  return result>>(32-n); // made shift for correct result
-}
-#elif 0 // Use shifts
+#if   0 // Use shifts
 static uint32_t reverse_bits(uint32_t x, int n) { // up to 16 bit
   x = ((x & 0x5555) << 1) | ((x & 0xAAAA) >> 1);
   x = ((x & 0x3333) << 2) | ((x & 0xCCCC) >> 2);

@@ -17,16 +17,13 @@
 #define DT_W 320
 #define DT_H 480
 
-// The LCD. Every screen is laid out at DT_W x DT_H; on a smaller LCD (the 2.8"
-// NanoVNA-H: 240 x 320) dt_gfx scales the layout as it is drawn, 3/4 across and
-// 2/3 down, and the fonts are cut for that size (dt_fonts_240.c).
-#ifndef DT_LCD_W
-#define DT_LCD_W DT_W
-#define DT_LCD_H DT_H
-#endif
-#define DT_SCALED (DT_LCD_W != DT_W || DT_LCD_H != DT_H)
+// The LCD. Every screen is laid out at DT_W x DT_H; dt_gfx scales the layout to
+// the 2.8" NanoVNA-H's 240 x 320 as it is drawn, 3/4 across and 2/3 down, and
+// the fonts are cut for that size (dt_fonts.c).
+#define DT_LCD_W 240
+#define DT_LCD_H 320
 // A horizontal length in layout pixels that draws as long as r vertical ones
-// (a circle's radius across): r on the H4, 8/9 r on the H
+// (a circle's radius across): 8/9 r
 #define DT_XR(r) ((r) * (float)(DT_LCD_H * DT_W) / (float)(DT_H * DT_LCD_W))
 // Touch: LCD portrait pixels to layout pixels
 void dt_lcd_to_layout(int *x, int *y);
@@ -34,18 +31,12 @@ void dt_lcd_to_layout(int *x, int *y);
 // Math for DipStick's screens. On the H (no FPU, 116 KB of flash) libm's float
 // functions would add about 2 KB; the firmware's own (vna_math.c) are linked
 // already. Elsewhere, and in the simulator, libm.
-#ifdef NANOVNA_H_DT
 float vna_sqrtf(float x);
 float vna_atan2f(float y, float x);
 float vna_log10f_x_10(float x);
 #define dt_sqrtf(x)     vna_sqrtf(x)
 #define dt_atan2f(y, x) vna_atan2f(y, x)
 #define dt_log10f(x)    (0.1f * vna_log10f_x_10(x))
-#else
-#define dt_sqrtf(x)     sqrtf(x)
-#define dt_atan2f(y, x) atan2f(y, x)
-#define dt_log10f(x)    log10f(x)
-#endif
 
 typedef uint16_t dt_color_t;                 // standard RGB565
 #define DT_RGB(r, g, b) ((dt_color_t)((((r) & 0xF8) << 8) | (((g) & 0xFC) << 3) | ((b) >> 3)))

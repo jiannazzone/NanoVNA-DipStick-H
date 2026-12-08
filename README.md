@@ -1,19 +1,21 @@
-# Dude Tested firmware for the NanoVNA-H4
+# DipStick for the 2.8" NanoVNA-H
 
-Turn a NanoVNA-H4 into an easy, handheld antenna analyzer: hold it with the
+Turn a 2.8" NanoVNA-H into an easy, handheld antenna analyzer: hold it with the
 ports on top, pick a band, read the SWR. Calibration walks you through it with
 an arrow pointing at the right connector.
 
-Built on [NanoVNA-D](https://github.com/DiSlord/NanoVNA-D) by DiSlord, which is
+This is a port of [DipStick](https://github.com/HamRadioDude/NanoVNA-DipStick)
+by HamRadioDude (Dude Tested), written for the 4" NanoVNA-H4, to the 2.8"
+NanoVNA-H (STM32F072, 240 x 320 screen). It's a separate project now: it builds
+for the H only, and changes from DipStick are brought over by hand. DipStick is
+built on [NanoVNA-D](https://github.com/DiSlord/NanoVNA-D) by DiSlord, which is
 based on the original [NanoVNA](https://github.com/ttrftech/NanoVNA) by edy555.
-From DT-1.0 every screen is DipStick's own; for the full stock NanoVNA-D
-screens, flash stock NanoVNA-D.
 
-**Current version: DT-1.03** (test release). What's new in each version is in
-[CHANGELOG-DT.md](CHANGELOG-DT.md).
+**Install:** the [web flasher](https://jiannazzone.github.io/NanoVNA-DipStick-H/)
+(Chrome or Edge, nothing to install). It always has the latest build of `main`.
 
-**User manual:** [DipStick User Manual (PDF)](doc/DipStick-User-Manual.pdf),
-with annotated pictures of every screen.
+Based on DipStick **DT-1.03**. DipStick's own history is in
+[CHANGELOG-DT.md](CHANGELOG-DT.md), with the H port's changes at the top.
 
 | Main menu | Calibrate | Antenna Check | Multi-band scan |
 |---|---|---|---|
@@ -25,8 +27,9 @@ with annotated pictures of every screen.
 
 ## Features
 
-- **Portrait, ports on top**, like a handheld analyzer. Big, smooth text
-  (Atkinson Hyperlegible) that's easy to read at arm's length.
+- **Portrait, ports on top**, like a handheld analyzer. Smooth, anti-aliased
+  text (Atkinson Hyperlegible) sized for the 2.8" screen, and tall list rows
+  and keys that are easy to hit with a finger. Long lists scroll.
 - **Calibration wizard**: an arrow points at PORT 1, then OPEN, SHORT, LOAD.
   If you attach the wrong part it tells you ("That reads like an OPEN").
   Calibrations are saved by range: HF all bands, VHF/UHF, LoRa/33cm, or one band.
@@ -44,115 +47,89 @@ with annotated pictures of every screen.
 - **Cable Check**: coax length (feet or metres, from the coax type's velocity
   factor), loss on the band you're using, a loss table for every band from
   160m to 70cm plus LoRa 868 and 915 (with a LoRa calibration), also per
-  100 ft / 100 m, and whether the far end is open or
-  shorted, with the distance to a short.
+  100 ft / 100 m, and whether the far end is open or shorted, with the
+  distance to a short.
 - **Multi-band scan**: best SWR and frequency in every band of a group, for
   multiband antennas, each with a 0-5 star rating.
-- **Tune Mode**: one frequency, live. Big SWR with a star rating, impedance, series L or C, return
-  loss, |Z|, phase and Q, and an SWR meter with a best-seen mark, for adjusting a tuner, a whip or
-  a matching network. Jog or the - / + keys move the frequency, or press FREQ
-  to type one in (e.g. 14.074 MHz).
-- **SD card backup** (H4 hardware 4.3 and later): Settings > Back up to SD saves
-  every calibration to the card's `DIPSTICK` folder; Restore from SD brings them
-  back. With nothing calibrated, DipStick loads them from the card on first start.
+- **Tune Mode**: one frequency, live. Big SWR with a star rating, impedance,
+  series L or C, return loss, |Z|, phase and Q, and an SWR meter with a
+  best-seen mark, for adjusting a tuner, a whip or a matching network. Jog or
+  the - / + keys move the frequency, or press FREQ to type one in.
+- **Calibrations on the SD card**: each of the 7 slots is a file in the card's
+  `DIPSTICK` folder. Settings → Back up to SD / Restore from SD copy them all.
 - **Saved Results**: SAVE a reading in Antenna Check (the newest 10 are kept),
   then COMPARE draws it under a live sweep of the same band: before and after
   a trim, a storm or a new feedline.
-- **Starter calibrations built in** (HF, VHF/UHF, LoRa/33cm), so a freshly
-  flashed H4 measures straight away. They are approximate and say STARTER;
-  calibrating a range with your own kit replaces its starter. (Before DT-1.03
-  they had OPEN and SHORT swapped; see the changelog. Always do your own.)
 - **Help pages**: tap a screen title with a **?** for what the screen does.
 - **75 Ω reference** (Settings) for TV coax and 75 Ω antennas.
 - Powers up on the **last band you used**.
 - **Five themes**: DT (black and yellow), Night red, Daylight, Phosphor green,
-  Colorblind-safe. Plus brightness, screen orientation, jog direction, touch
-  calibration, generator chip and firmware update mode in Settings.
+  Colorblind-safe. Plus screen orientation, jog direction, touch calibration
+  and generator chip in Settings.
 - Warns when nothing is connected, when the response is flat (dummy load or
   lossy coax), and when there is no calibration.
 - A small easter egg for a perfect match.
 
 ## Install
 
-Hardware: **NanoVNA-H4** (STM32F303, 4" screen). The 2.8" **NanoVNA-H**
-(STM32F072) has its own build: see [On the 2.8" NanoVNA-H](#on-the-28-nanovna-h).
+You need a 2.8" NanoVNA-H (STM32F072). An SD card in it is strongly
+recommended: that is where calibrations are kept.
 
-1. Download `NanoVNA-H4_DT-x.y.bin` from [Releases](../../releases).
-2. Put the H4 in update (DFU) mode: Settings → Firmware update (press twice),
-   or hold the jog button in while switching on. The screen stays dark.
-3. Flash it:
-   - **Windows**: STM32CubeProgrammer → USB → Connect → Erasing & Programming →
-     the `.bin` file, start address `0x08000000` → Start Programming.
-   - **Mac / Linux**:
-     ```
-     dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D NanoVNA-H4_DT-x.y.bin
-     ```
+**Web flasher (easiest):** open
+**https://jiannazzone.github.io/NanoVNA-DipStick-H/** in Chrome or Edge on a
+computer and follow the steps.
+
+**By hand:**
+
+1. Put the H in update (DFU) mode: switch it off, hold the jog switch *in*,
+   switch it on, then let go. The screen turns white.
+2. Flash a build with [dfu-util](https://dfu-util.sourceforge.net/): your own
+   `build/DipStick-H.bin` (see Building), or the web flasher's
+   [firmware file](https://jiannazzone.github.io/NanoVNA-DipStick-H/firmware/NanoVNA-H_DipStick.bin):
+   ```
+   dfu-util -d 0483:df11 -a 0 -s 0x08000000 -D DipStick-H.bin
+   ```
    Tip: first back up what's on it now:
-   `dfu-util -d 0483:df11 -a 0 -s 0x08000000:262144 -U h4-backup.bin`
-4. Switch it off and on. Check Settings → Generator chip matches your H4's
-   oscillator chip (most new units are MS5351); updates can reset it.
+   `dfu-util -d 0483:df11 -a 0 -s 0x08000000:131072 -U h-backup.bin`
+3. Switch it off and on. Run Settings → Touch calibration, and check Settings →
+   Generator chip matches your H's oscillator chip (most new units are
+   MS5351).
 
-### On the 2.8" NanoVNA-H
+There is no Firmware update item in Settings: entering DFU from the firmware
+hangs the H. Use the jog switch at power-on.
 
-The same screens, scaled to the H's 240 x 320 LCD. To fit the H's 128 KB of
-flash and 16 KB of RAM:
+### Calibrations
 
-- Calibration slots are kept on the SD card, as `DIPSTICK/SLOTn.CAL`. The
-  last one saved is also kept in flash, so it loads without the card.
-- There are no starter calibrations: calibrate once before measuring.
-- There is no Firmware update item in Settings. To flash, hold the jog
-  button in while switching on (the screen turns white).
+There are no built-in calibrations: **calibrate once before measuring**.
+Main menu → Calibrate → HF all bands, then OPEN, SHORT and LOAD with the kit
+that came with the H. About a minute per range, and every band in the range is
+then ready. Bands outside your calibrated ranges show **NO CAL** until you
+calibrate them.
 
-The easiest way to install it is the web flasher, in Chrome or Edge:
-**https://jiannazzone.github.io/NanoVNA-DipStick-H/**. It builds from `main`.
+Where they are kept: each slot is `DIPSTICK/SLOTn.CAL` on the SD card, and the
+H's flash keeps an index of them plus a copy of the last one saved. So:
 
-Or build it with `make DT_H=1` (gives `build/H-DT.bin`) and flash it with:
-```
-dfu-util -d 0483:df11 -a 0 -s 0x08000000 -D build/H-DT.bin
-```
-Then switch the H off and on.
+- With a card, all 7 slots work.
+- Without a card, only the last calibration you saved is there.
+- If the H has no calibration at all at power-on (after a full erase, say), it
+  loads the card's `DIPSTICK` files, shown as **FROM SD**.
 
-### Do I need to load calibrations?
+A full flash (the web flasher's default, or a full chip erase) clears the
+H's settings and calibration index; the files on the card are untouched.
+**Settings → Back up to SD** before flashing keeps a fresh copy.
 
-No: you can measure straight away. What you start with depends on what was
-already there:
-
-| Your H4 before installing | What DipStick does on first start | Shown as |
-|---|---|---|
-| Already running DipStick 0.8 or later | Keeps your calibrations | your ranges |
-| Stock firmware or DipStick 0.6, with a calibration saved (most new H4s ship with one) | Imports it once | **IMPORTED** |
-| An SD card with a `DIPSTICK` folder of `.CAL` files in it | Loads them, if nothing else was found | **FROM SD** |
-| Any range still without one (HF, VHF/UHF, LoRa/33cm) | Uses the built-in starter for it | **STARTER** |
-
-Bands outside those ranges (23cm) show **NO CAL** until you calibrate them:
-that is normal, not a fault. Press **CAL** on the band (or Main menu →
-Calibrate) and follow the arrow: OPEN, SHORT, LOAD with the kit that came with
-the H4. About a minute per range, and every band in the range is then ready.
-
-STARTER, IMPORTED and FROM SD calibrations come from another unit (or the
-factory's full-range one): they work, but are rough. For the best readings, calibrate each range
-you use with your own kit and cables. Then **Settings → Back up to SD** keeps a
-copy on the card.
-
-Keep your calibrations when flashing: don't tick "Full chip erase" in
-STM32CubeProgrammer, and use the `dfu-util` command above as it is.
-
-To go back to stock, flash your backup or the H4 file from
+To go back to stock, flash your backup or the H file from
 [NanoVNA-D releases](https://github.com/DiSlord/NanoVNA-D/releases).
 
-**What's different from stock in the H4 build:** from DT-1.0 there is no
-Classic Mode: the NanoVNA-D graph screens, menus and keypads are not built, and
-DipStick draws everything (that freed about 30 KB for the features above).
-Sweeps go up to 201 points instead of 401 (plenty for antennas), and the serial
-console on the internal header pins is off. USB is unchanged, so PC programs
-like NanoVNA-Saver and NanoVNA-App connect as usual and can still drive full
-sweeps. For the stock screens or 401-point lab work, flash stock NanoVNA-D.
+**What's different from stock NanoVNA-D:** DipStick draws every screen: the
+NanoVNA-D graph screens, menus and keypads aren't built. Sweeps go up to 101
+points, and the serial console on the internal header pins is off. USB is
+unchanged, so PC programs like NanoVNA-Saver and NanoVNA-App connect as usual.
 
 ## Quick start
 
 1. **Main menu → Calibrate → HF all bands.** Follow the arrow: OPEN, SHORT,
    LOAD on PORT 1 (top right with the ports facing up). About a minute, once.
-   (You can skip this at first: the STARTER calibration gives rough readings.)
 2. **Antenna Check → BAND → HF → 20m.** Read the big number. The ▲ / ▼ keys
    either side of BAND step to the next band.
 3. Turn the jog to move the target frequency, follow the SHORTEN / LENGTHEN
@@ -174,21 +151,22 @@ adapter). Redo it when you change cables or adapters.
 | Help pages | | back | back |
 
 Hold the jog up or down to keep moving; the longer you hold, the faster it
-goes. The soft keys along the bottom and the list rows also work by touch. In
-Antenna Check, tap the TARGET row to put the target back at the band center;
-on a chart, tap to put the marker there. Tap a title with a **?** for help.
-(Holding the jog *in* at power-on enters DFU update mode on the H4 and the H.)
+goes. The soft keys along the bottom and the list rows also work by touch;
+lists scroll to keep the selection on screen. In Antenna Check, tap the TARGET
+row to put the target back at the band center; on a chart, tap to put the
+marker there. Tap a title with a **?** for help. Holding the jog *in* at
+power-on enters DFU update mode.
 
 ## Building
 
 ```
-git clone --recurse-submodules https://github.com/hamradiodude/<this-repo>.git
-cd <this-repo>
-make TARGET=F303          # build/H4.bin
-make DT_H=1               # build/H-DT.bin, the 2.8" NanoVNA-H
+git clone https://github.com/jiannazzone/NanoVNA-DipStick-H.git
+cd NanoVNA-DipStick-H
+make                      # build/DipStick-H.bin
+make flash                # with the H in DFU mode
 ```
-Needs `arm-none-eabi-gcc` (tested with 13.2). The DT screens are enabled for
-the F303 (H4) target only.
+Needs `arm-none-eabi-gcc` (the web flasher's build uses ARM GNU Toolchain
+15.2.rel1). Flash is tight: about 1.4 KB of the 116 KB for code is free.
 
 ### Source map
 
@@ -196,40 +174,46 @@ the F303 (H4) target only.
 |---|---|
 | `vna_modules/dt_ui.c` | Portrait interface: navigation, jog/touch input, calibration wizard, multi-band scan, Cable Check, help |
 | `vna_modules/dt_screens.c` | Draws each screen from a plain data model; themes |
-| `vna_modules/dt_gfx.c` | Display list rendered in strips, anti-aliased text |
+| `vna_modules/dt_gfx.c` | Display list drawn in strips, anti-aliased text; scales the 320 x 480 layout to the 240 x 320 LCD |
 | `vna_modules/dt_analyzer.c` | SWR dip analysis, cable length / loss, 75 Ω reference, band presets, saved-calibration lookup |
-| `vna_modules/dt_plot.c` | What the H4 build keeps of `plot.c` (DipStick draws every screen) |
-| `vna_modules/dt_starter.c` | Built-in starter calibrations (generated data) |
+| `vna_modules/dt_cal_sd.c` | Calibration slots on the SD card, with an index and the last one saved in flash |
+| `vna_modules/dt_plot.c` | What's left of NanoVNA-D's `plot.c` (DipStick draws every screen) |
 | `vna_modules/dt_fonts.c` | Generated font bitmaps (see `tools/dtfont.py`, `vna_modules/FONTS-LICENSE.md`) |
+| `flasher/` | The web flasher (WebUSB, STM32 DfuSe); `.github/workflows/flasher.yml` builds and publishes it |
 | `tools/sim/dt_sim.c` | PC simulator: runs the real UI and analyzer code against a simulated antenna, cal parts, jog, touch and LCD |
 
 ### Testing on a PC
 
 ```
 cd tools/sim
-gcc -O0 -w -I../../vna_modules -o dt_sim dt_sim.c ../../vna_modules/dt_screens.c \
-    ../../vna_modules/dt_gfx.c ../../vna_modules/dt_fonts.c -lm
+gcc -O0 -w -DDT_GFX_PEAKS -I../../vna_modules -o dt_sim dt_sim.c \
+    ../../vna_modules/dt_screens.c ../../vna_modules/dt_gfx.c ../../vna_modules/dt_fonts.c -lm
 mkdir -p out && ./dt_sim
 ```
 It walks every screen and path (calibration with wrong parts, bands, multi-band
-scan, charts, a simulated coax for Cable Check, settings, help) and saves
-screenshots to `out/`.
+scan, charts, a simulated coax for Cable Check, settings, help), fails on any
+text drawn over other text, and saves 240 x 320 screenshots to `out/`.
+
+The SD calibration store has its own test:
+```
+cc -std=c11 -Wall -Wextra -I. -o /tmp/cal_sd_test tools/sim/cal_sd_test.c && /tmp/cal_sd_test
+```
+The web flasher's protocol code: `node flasher/test/dfuse.test.mjs`.
 
 ## Credits and licenses
 
 - Firmware: GPL v3 or later, same as NanoVNA-D. See the source headers.
-- NanoVNA-D by DiSlord; original NanoVNA by edy555 (ttrftech).
+- DipStick by HamRadioDude ([Dude Tested](https://github.com/HamRadioDude/NanoVNA-DipStick));
+  NanoVNA-D by DiSlord; original NanoVNA by edy555 (ttrftech).
 - Power-on band and CB / 23cm presets: ideas from
   [NanoAnalyzer](https://github.com/pcpackrat/NanoAnalyzer) by pcpackrat.
-- Testing and issue reports: **qetuo** (band arrows into uncalibrated bands,
-  button outlines on the dark themes, SWR at target as the main reading,
-  23cm calibration check).
+- DipStick testing and issue reports: **qetuo**.
 - Text: Atkinson Hyperlegible by the Braille Institute (SIL Open Font
   License 1.1), converted to bitmaps; Ohm sign from DejaVu Sans. See
   `vna_modules/FONTS-LICENSE.md`.
+- DipStick's user manual, written for the H4 (the screens are the same, laid
+  out for the bigger LCD): [doc/DipStick-User-Manual.pdf](doc/DipStick-User-Manual.pdf).
 - Original NanoVNA-D README: [doc/README-NanoVNA-D.md](doc/README-NanoVNA-D.md).
 
 Not affiliated with RigExpert or any analyzer maker. Use at your own risk;
 the NanoVNA puts out a very low-power signal and is not for transmitter power.
-
-**Dude Tested** · 73
