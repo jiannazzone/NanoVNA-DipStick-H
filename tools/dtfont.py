@@ -48,9 +48,9 @@ FONTS_240 = [
     ('dt_font_huge',  700, 47, ' -.0123456789HI', True),   # 2/3: clears the label above
     ('dt_font_title', 700, 20, TITLE, True),
     ('dt_font_big',   700, 15, ASCII + '\x7f\x80\x81\x83', False),
-    ('dt_font_body',  400, 10, ASCII + '\x7f\x80\x81\x82\x83', False),
-    ('dt_font_bodyb', 700, 10, ' %+-./0123456789:<>ABCDEFGHIJKLMNOPQRSTUVWXYZkmz\x7f\x80\x81', False),
-    ('dt_font_small', 400, 9, ASCII + '\x7f\x80\x81\x82\x83', False),
+    ('dt_font_body',  400, 12, ASCII + '\x7f\x80\x81\x82\x83', False),
+    ('dt_font_bodyb', 700, 11, ' %+-./0123456789:<>ABCDEFGHIJKLMNOPQRSTUVWXYZkmz\x7f\x80\x81', False),
+    ('dt_font_small', 400, 11, ASCII + '\x7f\x80\x81\x82\x83', False),
     ('dt_font_star16', 700, 12, '\x84', False),
     ('dt_font_star24', 700, 17, '\x84', False),
 ]

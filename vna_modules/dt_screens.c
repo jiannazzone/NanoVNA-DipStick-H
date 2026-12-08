@@ -83,18 +83,24 @@ static const dt_theme_t *T;
 static void status_bar(const dt_model_t *m) {
   char buf[8];
   int x = 0, h = DT_STATUS_H;
+#if DT_SCALED
+  // The H's status text is a little bigger for the bar: tighter cells keep the "?"
+  enum { PAD = 8, TPAD = 10 };
+#else
+  enum { PAD = 12, TPAD = 14 };
+#endif
   dt_rect(0, 0, 26, h - 1, T->accent);
   dt_text(13, 4, &dt_font_bodyb, T->on_accent, DT_CENTER, "DT");
   x = 26;
   // Where the right side cells (below) will start: on the H's smaller LCD a full
   // bar has no room for the "?" box, which then gives way (the title still opens help)
   int room = DT_W;
-  if (m->battery >= 0) { char *e = dt_fmt_uint(buf, m->battery); e[0] = '%'; e[1] = 0; room -= dt_text_width(&dt_font_small, buf) + 12; }
-  if (m->z75) room -= dt_text_width(&dt_font_small, "75 " OHM) + 12;
-  if (m->cal >= 0) room -= dt_text_width(&dt_font_small, m->cal == 2 ? "STARTER" : m->cal ? "CAL OK" : "NO CAL") + 12;
-  if (m->band) room -= dt_text_width(&dt_font_small, m->band) + 12;
-  int w = dt_text_width(&dt_font_small, m->title) + 14;
-  dt_text(x + 7, 5, &dt_font_small, T->accent_text, DT_LEFT, m->title);
+  if (m->battery >= 0) { char *e = dt_fmt_uint(buf, m->battery); e[0] = '%'; e[1] = 0; room -= dt_text_width(&dt_font_small, buf) + PAD; }
+  if (m->z75) room -= dt_text_width(&dt_font_small, "75 " OHM) + PAD;
+  if (m->cal >= 0) room -= dt_text_width(&dt_font_small, m->cal == 2 ? "STARTER" : m->cal ? "CAL OK" : "NO CAL") + PAD;
+  if (m->band) room -= dt_text_width(&dt_font_small, m->band) + PAD;
+  int w = dt_text_width(&dt_font_small, m->title) + TPAD;
+  dt_text(x + TPAD / 2, 5, &dt_font_small, T->accent_text, DT_LEFT, m->title);
   if (m->help && x + w + 17 <= room) {                // "?" in a box: tap the title for help
     int hx = x + w - 2;
     dt_frame(hx, 3, 15, 15, 1, T->muted);
@@ -106,28 +112,28 @@ static void status_bar(const dt_model_t *m) {
   int r = DT_W;
   if (m->battery >= 0) {
     char *e = dt_fmt_uint(buf, m->battery); e[0] = '%'; e[1] = 0;
-    w = dt_text_width(&dt_font_small, buf) + 12;
+    w = dt_text_width(&dt_font_small, buf) + PAD;
     r -= w;
-    dt_text(r + 6, 5, &dt_font_small, T->text, DT_LEFT, dt_strdup(buf));
+    dt_text(r + PAD / 2, 5, &dt_font_small, T->text, DT_LEFT, dt_strdup(buf));
     dt_vline(r, 0, h, 1, T->border);
   }
   if (m->z75) {
-    w = dt_text_width(&dt_font_small, "75 " OHM) + 12;
+    w = dt_text_width(&dt_font_small, "75 " OHM) + PAD;
     r -= w;
-    dt_text(r + 6, 5, &dt_font_small, T->accent_text, DT_LEFT, "75 " OHM);
+    dt_text(r + PAD / 2, 5, &dt_font_small, T->accent_text, DT_LEFT, "75 " OHM);
     dt_vline(r, 0, h, 1, T->border);
   }
   if (m->cal >= 0) {
     const char *s = m->cal == 2 ? "STARTER" : m->cal ? "CAL OK" : "NO CAL";
-    w = dt_text_width(&dt_font_small, s) + 12;
+    w = dt_text_width(&dt_font_small, s) + PAD;
     r -= w;
-    dt_text(r + 6, 5, &dt_font_small, m->cal == 1 ? T->text : T->warn, DT_LEFT, s);
+    dt_text(r + PAD / 2, 5, &dt_font_small, m->cal == 1 ? T->text : T->warn, DT_LEFT, s);
     dt_vline(r, 0, h, 1, T->border);
   }
   if (m->band) {
-    w = dt_text_width(&dt_font_small, m->band) + 12;
+    w = dt_text_width(&dt_font_small, m->band) + PAD;
     r -= w;
-    dt_text(r + 6, 5, &dt_font_small, T->text, DT_LEFT, m->band);
+    dt_text(r + PAD / 2, 5, &dt_font_small, T->text, DT_LEFT, m->band);
     dt_vline(r, 0, h, 1, T->border);
   }
   dt_hline(0, h - 1, DT_W, 1, T->border);
@@ -284,7 +290,11 @@ static void build_list(const dt_model_t *m, int row_h) {
       char *e = dt_fmt_uint(num, i + 1);
       if (i + 1 < 10) { num[1] = num[0]; num[0] = '0'; num[2] = 0; (void)e; }
       dt_text(x, y + (row_h - dt_font_small.height) / 2, &dt_font_small, T->muted, DT_LEFT, dt_strdup(num));
+#if DT_SCALED
+      x += dt_text_width(&dt_font_small, "00") + 8;   // the H's number font is relatively bigger
+#else
       x += 22;
+#endif
     }
     dt_text(x, y + (row_h - dt_font_big.height) / 2, &dt_font_big, sel ? T->accent_text : T->text, DT_LEFT, it->label);
     int r = DT_W - 14;
