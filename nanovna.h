@@ -31,8 +31,6 @@
 #define __USE_DISPLAY_DMA__
 // Use the DAC
 //#define __VNA_ENABLE_DAC__
-// Allow enter to DFU from menu or command
-#define __DFU_SOFTWARE_MODE__
 // Add RTC clock support
 #define __USE_RTC__
 // No RTC backup registers support (restoring the last sweep at power-on):
@@ -1265,7 +1263,6 @@ void handle_touch_interrupt(void);
 
 void ui_touch_cal_exec(void);
 void ui_touch_draw_test(void);
-void ui_enter_dfu(void);
 
 void ui_message_box(const char *header, const char *text, uint32_t delay);
 

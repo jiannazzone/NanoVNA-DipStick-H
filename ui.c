@@ -609,19 +609,6 @@ static const uint8_t qr_code_map[] = {
 };
 #endif
 
-#ifdef __DFU_SOFTWARE_MODE__
-void ui_enter_dfu(void) {
-  touch_stop_watchdog();
-  int x = 5, y = 20;
-  lcd_set_colors(LCD_FG_COLOR, LCD_BG_COLOR);
-  // leave a last message 
-  lcd_clear_screen();
-  lcd_drawstring(x, y, "DFU: Device Firmware Update Mode\n"
-                       "To exit DFU mode, please reset device yourself.");
-  boardDFUEnter();
-}
-#endif
-
 typedef struct {
   const char* text;
   uint16_t update_flag;

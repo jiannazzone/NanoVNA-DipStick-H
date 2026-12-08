@@ -462,17 +462,11 @@ VNA_SHELL_FUNCTION(cmd_resume)
 
 VNA_SHELL_FUNCTION(cmd_reset)
 {
-  (void)argc;
-  (void)argv;
-#ifdef __DFU_SOFTWARE_MODE__
-  if (argc == 1) {
-    if (get_str_index(argv[0], "dfu") == 0) {
-      shell_printf("Performing reset to DFU mode" VNA_SHELL_NEWLINE_STR);
-      ui_enter_dfu();
-      return;
-    }
+  // No DFU from the firmware: jumping to the bootloader from here hangs the H
+  if (argc == 1 && get_str_index(argv[0], "dfu") == 0) {
+    shell_printf("No DFU from the firmware on the H: switch it off, hold the jog in and switch it on" VNA_SHELL_NEWLINE_STR);
+    return;
   }
-#endif
   shell_printf("Performing reset" VNA_SHELL_NEWLINE_STR);
   NVIC_SystemReset();
 }

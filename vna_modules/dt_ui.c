@@ -94,7 +94,6 @@ static struct {
   uint8_t band_save;                   // band changed with the arrows, not saved yet
   uint8_t chart, mk, mk_set;           // chart type, marker sample, marker placed by the user
   uint8_t help_from, help_sel;         // the screen a help page was opened from
-  uint8_t dfu_armed;                   // Settings > Firmware update pressed once
   uint8_t list_top;                    // first list row shown (the H's lists scroll)
   // cable check
   uint8_t cab_busy, cab_nocal;
@@ -377,7 +376,7 @@ static void dt_build_model(void) {
     M.items[M_CAL].value_warn = !M.items[M_CAL].value_good;
     M.n_items = M_COUNT;
     M.note = !any_cal ? (dt_any_cal_slot() >= 0
-                          ? "Starter calibrations let you measure now, roughly. Calibrate with your kit for real accuracy: about a minute per range."
+                          ? "Calibrations from another unit let you measure now, roughly. Calibrate with your kit for real accuracy: about a minute per range."
                           : "No calibration saved yet. Start with Calibrate: it takes about a minute and you only do it once.")
                       : dt_menu_notes[U.sel < M_COUNT ? U.sel : 0];
     dt_set_keys("UP", "DOWN", "BACK", "OPEN");
@@ -1307,7 +1306,7 @@ static void dt_move(int dir) {
   }
   int n = dt_list_len();
   if (!n) return;
-  U.del_armed = 0; U.sd_armed = 0; U.sd_msg = NULL; U.dfu_armed = 0;
+  U.del_armed = 0; U.sd_armed = 0; U.sd_msg = NULL;
   U.sel = (U.sel + n + (dir > 0 ? 1 : -1)) % n;
   U.dirty = true;
 }

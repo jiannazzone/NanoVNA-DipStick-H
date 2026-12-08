@@ -43,6 +43,21 @@ jobs:
       - name: Test the flasher
         run: node flasher/test/dfuse.test.mjs
 
+      - name: Test DipStick in the simulator
+        run: |
+          cd tools/sim
+          gcc -O0 -w -DDT_GFX_PEAKS -I../../vna_modules -o dt_sim dt_sim.c \
+            ../../vna_modules/dt_screens.c ../../vna_modules/dt_gfx.c ../../vna_modules/dt_fonts.c -lm
+          mkdir -p out && rc=0 && ./dt_sim > sim.log || rc=$?
+          grep -E "FAIL|Display list peak" sim.log || true
+          echo "$(grep -c '  ok  ' sim.log) checks passed"
+          exit $rc
+
+      - name: Test the SD calibration store
+        run: |
+          cc -std=c11 -Wall -Wextra -I. -o cal_sd_test tools/sim/cal_sd_test.c
+          ./cal_sd_test
+
       - name: Build the NanoVNA-H firmware
         run: make VERSION="DT-H-${GITHUB_SHA::7}" -j"$(nproc)"
 

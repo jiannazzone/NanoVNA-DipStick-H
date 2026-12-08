@@ -26,11 +26,7 @@
 extern "C" {
 #endif
 
-#if defined(NANOVNA_F303)
-#include "ffconf_303.h"		/* FatFs configuration options for F303 */
-#else
-#include "ffconf_072.h"		/* FatFs configuration options for F072  */
-#endif
+#include "ffconf_072.h"		/* FatFs configuration options (STM32F072) */
 
 #if FF_DEFINED != FFCONF_DEF
 #error Wrong configuration file (ffconf.h).
