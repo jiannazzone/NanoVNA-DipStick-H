@@ -50,6 +50,17 @@ enum { DT_CHART_SWR = 0, DT_CHART_SMITH, DT_CHART_RX, DT_CHART_COUNT };
 
 #define DT_CURVE_MAX  64
 #define DT_CHART_MAX  101
+// Chart samples are stored as 16-bit value * scale: SWR to 32 (the chart tops out at 10), gamma to +-1,
+// R and X to +-5461 ohm (past the R + jX chart's top scale, 5000)
+#define DT_CHART_SCALE_SWR    1000.0f
+#define DT_CHART_SCALE_SMITH  16384.0f
+#define DT_CHART_SCALE_RX     6.0f
+static inline int16_t dt_chart_q(float v, float scale) {
+  v *= scale;
+  if (!(v < 32767.0f)) return 32767;                     // also infinity and NaN
+  if (v < -32767.0f) return -32767;
+  return (int16_t)(v + (v < 0 ? -0.5f : 0.5f));
+}
 
 typedef struct {
   const char *label;
@@ -77,7 +88,14 @@ typedef struct {
   float swr, r, x, swr_edge_lo, swr_edge_hi;   // swr: best (at the dip); r, x: at the dip
   float t_swr, t_r, t_x;       // at the target frequency (the big number and the impedance row)
   uint32_t f_dip, bw, target, f0, f1, band_lo, band_hi;
-  float curve[DT_CURVE_MAX];   // SWR across the sweep
+  union {                      // one or the other per screen (the model is rebuilt for each view)
+    float curve[DT_CURVE_MAX];   // antenna check: SWR across the sweep
+    struct {                     // charts, as value * c_scale (dt_chart_q): SWR / gamma real / R
+      int16_t ca[DT_CHART_MAX];  //                                          -   / gamma imag / X
+      int16_t cb[DT_CHART_MAX];
+    };
+  };
+  float c_scale;
   uint8_t curve_n;
   uint8_t stamp;               // DUDE APPROVED easter egg visible
   uint8_t uncal;               // no calibration loaded: show a warning instead of the trim hint
@@ -92,9 +110,7 @@ typedef struct {
   float tune_best;             // lowest SWR seen at this frequency, 0 = none
   // charts (also use f0, f1, band_lo, band_hi; marker values in swr, r, x)
   uint8_t chart, chart_n, mk;  // chart type, samples, marker sample
-  uint32_t mk_f;               // marker frequency
-  float ca[DT_CHART_MAX];      // SWR / gamma real / R
-  float cb[DT_CHART_MAX];      // -    / gamma imag / X
+  uint32_t mk_f;               // marker frequency (ca, cb: with curve above)
   // cable check
   uint8_t cab_flags;           // DT_CABLE_* (0 = not measured yet), plus busy below
   uint8_t cab_busy, cab_feet, cab_nocal;

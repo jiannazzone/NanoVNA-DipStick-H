@@ -261,6 +261,8 @@ endif
 ifeq ($(DT_H),1)
  ifneq ($(TARGET),F303)
   UDEFS+= -D__DT_BUILD__ -DNANOVNA_H_DT -D__DT_SD_CAL__
+  # DipStick's display list in spi_buffer (no RAM of its own); limits from the simulator's peaks
+  UDEFS+= -DDT_GFX_IN_SPI_BUFFER -DDT_STRIP_ROWS=1 -DDT_MAX_PRIMS=108 -DDT_MAX_POINTS=420
   PROJECT = H-DT
   LDSCRIPT = NANOVNA_STM32_F072/STM32F072xB-DT.ld
  endif

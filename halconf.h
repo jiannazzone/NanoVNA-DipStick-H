@@ -132,7 +132,11 @@
  * @brief   Enables the SERIAL subsystem.
  */
 #if !defined(HAL_USE_SERIAL) || defined(__DOXYGEN__)
+#ifdef NANOVNA_H_DT
+#define HAL_USE_SERIAL              FALSE   // DipStick H: no serial console (USB is SERIAL_USB), saves RAM
+#else
 #define HAL_USE_SERIAL              TRUE
+#endif
 #endif
 
 /**

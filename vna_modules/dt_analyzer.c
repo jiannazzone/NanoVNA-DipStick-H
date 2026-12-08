@@ -414,7 +414,7 @@ int dt_import_old_cal(void) {
   if (done) { int s = dt_any_cal_slot(); if (s >= 0) load_properties(s); }
   return done;
 }
-#else
+#elif defined(NANOVNA_H_DT)
 // NanoVNA-H: no import from the previous firmware yet (TODO: NanoVNA-D / NanoVNA-X layouts)
 int dt_import_old_cal(void) { return 0; }
 #endif

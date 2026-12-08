@@ -39,11 +39,19 @@ void dt_hdash(int x, int y, int w, int t, int on, int off, dt_color_t c);
 void dt_vdash(int x, int y, int h, int t, int on, int off, dt_color_t c);
 void dt_poly(const int16_t *xy, int n, dt_color_t c);                 // filled polygon, n points
 void dt_polyline(const int16_t *xy, int n, int thick, dt_color_t c);  // open line, n points
+// Room for n points (x, y pairs) in the display list, NULL if full: fill it, then
+// pass it to dt_poly / dt_polyline (no copy, no buffer of the caller's own)
+int16_t *dt_points(int n);
+void dt_circle(int cx16, int cy16, int r16, int thick, dt_color_t c);  // outline; center and radius in 1/16 px
 // 1-bit image (n x n modules, rows of `stride` bytes, MSB first, 1 = drawn), each module scale x scale px
 void dt_bits(int x, int y, const uint8_t *bits, int n, int stride, int scale, dt_color_t c);
 // Text: y is the top of the font's line box; x is the anchor for the alignment
+// The string is referenced, not copied: it must stay valid until the frame is
+// rendered (a literal, the model's, or one from dt_strdup)
 void dt_text(int x, int y, const dt_font_t *f, dt_color_t c, int align, const char *s);
+void dt_text_n(int x, int y, const dt_font_t *f, dt_color_t c, int align, const char *s, int n);   // first n chars
 int  dt_text_width(const dt_font_t *f, const char *s);
+int  dt_text_width_n(const dt_font_t *f, const char *s, int n);
 // Copy a string into the frame's text pool (for strings built on the stack)
 const char *dt_strdup(const char *s);
 
@@ -55,3 +63,9 @@ void dt_gfx_render(int y0, int y1, uint16_t *buf, int buf_pixels, dt_flush_t flu
 // Frame statistics (for tests)
 int dt_gfx_prim_count(void);
 int dt_gfx_overflow(void);
+// Display list in use by this frame: primitives, point coordinates (int16), text pool bytes
+void dt_gfx_usage(int *prims, int *points, int *text);
+#ifdef DT_GFX_PEAKS
+void dt_gfx_peaks(int *prims, int *points, int *text);   // largest over every frame rendered (tests)
+int  dt_gfx_overflow_frames(void);                        // frames that did not fit (tests)
+#endif

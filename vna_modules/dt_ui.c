@@ -112,7 +112,14 @@ static const freq_t dt_tune_steps[] = {100, 1000, 10000, 100000, 1000000};
 
 static dt_model_t M;
 static char dt_cal_name[12];
-static char dt_multi_txt[DT_MULTI_MAX][20];
+// Text the list views build for the display list. Only one view is drawn at a
+// time, so they share one buffer (RAM is tight on the NanoVNA-H)
+static union {
+  char tbl[DT_LOSS_TBL][32];                                    // V_CABLE_TBL
+  struct { char val[DT_MULTI_MAX][20]; char lbl[10][12]; } l;   // V_MULTI, V_SAVED
+  struct { char title[12], lbl[24]; } cmp;                      // V_CHECK compare
+} dt_vt;
+#define dt_multi_txt dt_vt.l.val
 
 bool dt_ui_active(void) { return U.active; }
 
@@ -378,7 +385,7 @@ static void dt_build_model(void) {
     dt_set_keys(DT_KEY_DOWN, ref ? "CLEAR" : "BAND", DT_KEY_UP, M.uncal ? "CAL" : "SAVE");
     M.keys[4] = "MENU";
     if (ref) {
-      static char title[12], lbl[24];
+      char *title = dt_vt.cmp.title, *lbl = dt_vt.cmp.lbl;
       strcpy(title, "COMPARE #"); dt_fmt_uint(title + 9, ref->seq);
       M.title = title;
       strcpy(lbl, "was "); dt_saved_text(lbl + 4, ref);
@@ -553,15 +560,16 @@ static void dt_build_model(void) {
     if (U.have && sweep_points >= 2) {
       int n = DT_CHART_MAX, best = 0;
       float bs = INFINITY;
+      M.c_scale = U.chart == DT_CHART_SWR ? DT_CHART_SCALE_SWR : U.chart == DT_CHART_SMITH ? DT_CHART_SCALE_SMITH : DT_CHART_SCALE_RX;
       for (int i = 0; i < n; i++) {
         int k = i * (sweep_points - 1) / (n - 1);
         float gr, gi, r, x;
         dt_point(k, &gr, &gi, &r, &x);
         float s = dt_swr_point(k);
         if (s < bs) { bs = s; best = i; }
-        if (U.chart == DT_CHART_SWR)        { M.ca[i] = s; M.cb[i] = 0; }
-        else if (U.chart == DT_CHART_SMITH) { M.ca[i] = gr; M.cb[i] = gi; }
-        else                                { M.ca[i] = r; M.cb[i] = x; }
+        if (U.chart == DT_CHART_SWR)        { M.ca[i] = dt_chart_q(s, M.c_scale); M.cb[i] = 0; }
+        else if (U.chart == DT_CHART_SMITH) { M.ca[i] = dt_chart_q(gr, M.c_scale); M.cb[i] = dt_chart_q(gi, M.c_scale); }
+        else                                { M.ca[i] = dt_chart_q(r, M.c_scale); M.cb[i] = dt_chart_q(x, M.c_scale); }
       }
       M.chart_n = n;
       if (!U.mk_set) U.mk = best;                  // until moved, the marker follows the dip
@@ -595,7 +603,7 @@ static void dt_build_model(void) {
     M.key_wide_last = 1;
     break;
   case V_CABLE_TBL: {
-    static char txt[DT_LOSS_TBL][32];
+    char (*txt)[32] = dt_vt.tbl;
     float len = DT_C_MPS * dt_coax[DT_COAX_IDX].vf * U.cab.delay / 2;
     bool feet = !(DT_CFG_FLAGS & DT_FLAG_METRES);
     bool ok = (U.cab.flags & DT_CABLE_VALID) && !(U.cab.flags & DT_CABLE_LOADED) && !(U.cab.flags & DT_CABLE_ALIAS) && len > 0.5f;
@@ -623,7 +631,8 @@ static void dt_build_model(void) {
     dt_set_keys("BACK", "kHz", "MHz", NULL);
     break;
   case V_SAVED: {
-    static char lbl[DT_SAVED_MAX][12];
+    _Static_assert(DT_SAVED_MAX <= 10, "saved-result labels fit dt_vt");
+    char (*lbl)[12] = dt_vt.l.lbl;
     int n = dt_saved_count();
     M.screen = DT_SCR_LIST; M.title = "SAVED RESULTS";
     for (int i = 0; i < n; i++) {
@@ -672,14 +681,25 @@ static void dt_render(void) {
   // trace_index, but that shrinks with the point count: about 4 KB at 201.)
   // 8020 bytes on the H4; a 64-bit host (the simulator) has bigger primitives
   // (pointers), so it gets the same room for points and text
+#ifdef DT_GFX_IN_SPI_BUFFER
+  // NanoVNA-H: no RAM of its own. spi_buffer is free while a frame is built and
+  // drawn (the card's buffers there are only used between frames): its start is
+  // the strip that lcd_bulk sends, the rest holds the display list.
+  const uint32_t strip = DT_STRIP_ROWS * DT_W;                      // pixels
+  _Static_assert(DT_STRIP_ROWS * DT_W < SPI_BUFFER_SIZE, "strip leaves room for the display list");
+  DT_STEP("render v%d", U.view);
+  dt_gfx_set_memory(&spi_buffer[strip], (SPI_BUFFER_SIZE - strip) * sizeof spi_buffer[0]);
+#else
   static uint32_t dt_gfx_mem[(8020 + (sizeof(void *) - 4) * 2 * 150) / 4];
+  const uint32_t strip = SPI_BUFFER_SIZE;
   DT_STEP("render v%d", U.view);
   dt_gfx_set_memory(dt_gfx_mem, sizeof dt_gfx_mem);
+#endif
   dt_build_model();
   DT_STEP(" model ok scr%d stars%d", M.screen, M.stars);
   dt_screen_build(&M);
   DT_STEP(" built %d prims ovf%d", dt_gfx_prim_count(), dt_gfx_overflow());
-  dt_gfx_render(0, DT_H, spi_buffer, SPI_BUFFER_SIZE, dt_flush);
+  dt_gfx_render(0, DT_H, spi_buffer, strip, dt_flush);
   DT_STEP(" rendered");
 #ifdef DT_DEBUG
   dt_dbg_renders++;

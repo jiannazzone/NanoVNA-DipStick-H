@@ -79,8 +79,6 @@ char *dt_fmt_freq(char *p, uint32_t hz) {
 // Shared pieces
 //------------------------------------------------------------------------------
 static const dt_theme_t *T;
-// Curve points for dt_polyline (it copies them), kept off the small UI thread stack
-static int16_t dt_pts[2 * (DT_CHART_MAX + 1)];
 
 static void status_bar(const dt_model_t *m) {
   char buf[8];
@@ -189,57 +187,40 @@ static void highlight(int y, int h, dt_color_t bar) {
 }
 
 // Word-wrapped text, returns the height used
-static int wrap(int x, int y, int w, const dt_font_t *f, dt_color_t c, const char *s, int line_h) {
-  char line[64];
+// Word-wrap the first n chars of s into lines of width w. Lines are drawn
+// (when draw) as references into s, so s must stay valid until the frame is
+// rendered. Returns the number of lines.
+static int wrap_core(int x, int y, int w, const dt_font_t *f, dt_color_t c, const char *s, int n, int line_h, bool draw) {
+  const char *end = s + n;
   int lines = 0;
-  while (*s) {
-    int len = 0, fit = 0;
-    while (s[len] && len < 63) {
+  while (s < end && *s) {
+    int rem = end - s, len = 0, fit = 0;
+    while (len < rem && s[len] && len < 63) {
       if (s[len] == ' ') {
-        memcpy(line, s, len); line[len] = 0;
-        if (dt_text_width(f, line) > w) break;
+        if (dt_text_width_n(f, s, len) > w) break;
         fit = len;
       }
       len++;
     }
-    if (!s[len]) {                                   // rest of the string
-      memcpy(line, s, len); line[len] = 0;
-      if (dt_text_width(f, line) <= w || !fit) fit = len;
+    if (len >= rem || !s[len]) {                       // rest of the string
+      if (dt_text_width_n(f, s, len) <= w || !fit) fit = len;
     }
     if (!fit) fit = len;
-    memcpy(line, s, fit); line[fit] = 0;
-    dt_text(x, y + lines * line_h, f, c, DT_LEFT, dt_strdup(line));
+    if (draw) dt_text_n(x, y + lines * line_h, f, c, DT_LEFT, s, fit);
     lines++;
     s += fit;
-    while (*s == ' ') s++;
-  }
-  return lines * line_h;
-}
-
-// Number of lines wrap() would use
-static int wrap_lines(int w, const dt_font_t *f, const char *s) {
-  char line[64];
-  int lines = 0;
-  while (*s) {
-    int len = 0, fit = 0;
-    while (s[len] && len < 63) {
-      if (s[len] == ' ') {
-        memcpy(line, s, len); line[len] = 0;
-        if (dt_text_width(f, line) > w) break;
-        fit = len;
-      }
-      len++;
-    }
-    if (!s[len]) {
-      memcpy(line, s, len); line[len] = 0;
-      if (dt_text_width(f, line) <= w || !fit) fit = len;
-    }
-    if (!fit) fit = len;
-    lines++;
-    s += fit;
-    while (*s == ' ') s++;
+    while (s < end && *s == ' ') s++;
   }
   return lines;
+}
+static int wrap_n(int x, int y, int w, const dt_font_t *f, dt_color_t c, const char *s, int n, int line_h) {
+  return wrap_core(x, y, w, f, c, s, n, line_h, true) * line_h;
+}
+static int wrap(int x, int y, int w, const dt_font_t *f, dt_color_t c, const char *s, int line_h) {
+  return wrap_n(x, y, w, f, c, s, strlen(s), line_h);
+}
+static int wrap_lines(int w, const dt_font_t *f, const char *s) {
+  return wrap_core(0, 0, w, f, 0, s, strlen(s), 0, false);
 }
 
 static void tri_down(int cx, int cy, int s, dt_color_t c) {
@@ -444,20 +425,24 @@ static void build_check(const dt_model_t *m) {
   dt_vdash(graph_x(m, m->target), G_Y, G_H, 1, 2, 3, T->accent);
   dt_text(G_X + 4, graph_y(2.0f) - 13, &dt_font_small, T->two_line, DT_LEFT, "2:1");
   if (m->ref_curve && m->ref_n >= 2) {             // saved result, thin and muted under the live curve
-    int16_t *pts = dt_pts;
-    for (int i = 0; i < m->ref_n; i++) {
-      pts[2 * i] = graph_x(m, m->ref_f0 + (uint32_t)((uint64_t)(m->ref_f1 - m->ref_f0) * i / (m->ref_n - 1)));
-      pts[2 * i + 1] = graph_y(m->ref_curve[i] / 100.0f);
+    int16_t *pts = dt_points(m->ref_n);
+    if (pts) {
+      for (int i = 0; i < m->ref_n; i++) {
+        pts[2 * i] = graph_x(m, m->ref_f0 + (uint32_t)((uint64_t)(m->ref_f1 - m->ref_f0) * i / (m->ref_n - 1)));
+        pts[2 * i + 1] = graph_y(m->ref_curve[i] / 100.0f);
+      }
+      dt_polyline(pts, m->ref_n, 1, T->text);
     }
-    dt_polyline(pts, m->ref_n, 1, T->text);
   }
   if (m->curve_n >= 2) {
-    int16_t *pts = dt_pts;
-    for (int i = 0; i < m->curve_n; i++) {
-      pts[2 * i] = G_X + i * (G_W - 1) / (m->curve_n - 1);
-      pts[2 * i + 1] = graph_y(m->curve[i]);
+    int16_t *pts = dt_points(m->curve_n);
+    if (pts) {
+      for (int i = 0; i < m->curve_n; i++) {
+        pts[2 * i] = G_X + i * (G_W - 1) / (m->curve_n - 1);
+        pts[2 * i + 1] = graph_y(m->curve[i]);
+      }
+      dt_polyline(pts, m->curve_n, 2, T->trace_color);
     }
-    dt_polyline(pts, m->curve_n, 2, T->trace_color);
   }
   if (ok) dt_vline(graph_x(m, m->f_dip) - 1, G_Y, G_H, 2, T->strong);
   dt_fmt_fixed(b1, m->f0 / 1e6f, 3);
@@ -598,7 +583,7 @@ static void cal_header(const dt_model_t *m, int y, const char *right) {
 }
 
 static void build_cal_step(const dt_model_t *m) {
-  char b[64], step[16];
+  char b[96], step[16];   // b: the wrong-part warning is 68 bytes with its terminator
   port_arrow();
   char *p = cat(step, "STEP "); p = dt_fmt_uint(p, m->cal_step + 1); cat(p, " OF 3");
   cal_header(m, 92, dt_strdup(step));
@@ -731,6 +716,10 @@ static void build_about(const dt_model_t *m) {
 #define SM_CY  (DT_CHART_Y + DT_CHART_H / 2)
 #define SM_R   146
 
+// Chart samples back to values (see dt_chart_q)
+#define CA(m, i) ((m)->ca[i] / (m)->c_scale)
+#define CB(m, i) ((m)->cb[i] / (m)->c_scale)
+
 static int smith_px(float gr) { return SM_CX + (int)(gr * SM_R + (gr < 0 ? -0.5f : 0.5f)); }
 static int smith_py(float gi) { return SM_CY - (int)(gi * SM_R + (gi < 0 ? -0.5f : 0.5f)); }
 
@@ -741,43 +730,41 @@ static void smith_z(float r, float x, int16_t *p) {
   p[0] = smith_px(gr); p[1] = smith_py(gi);
 }
 
-// Circle by rotation (no trig in the firmware): n points, closed
-static void smith_circle(float cx, float cy, float rad, int n, dt_color_t c) {
-  const float cs = 0.99144486f, sn = 0.13052619f;    // cos, sin of 7.5 degrees: n = 48 is a full circle
-  float x = rad, y = 0;
-  int16_t *p = dt_pts;
-  int k = 0;
-  for (int i = 0; i <= n; i++) {
-    p[2 * k] = smith_px(cx + x); p[2 * k + 1] = smith_py(cy + y); k++;
-    float nx = x * cs - y * sn; y = x * sn + y * cs; x = nx;
-    if (k > DT_CHART_MAX) break;
-  }
-  dt_polyline(p, k, 1, c);
+// Grid circle (center and radius in reflection-coefficient units), drawn by
+// dt_gfx from its center and radius rather than stored as line points
+static void smith_circle(float cx, float cy, float rad, dt_color_t c) {
+  dt_circle((int)((SM_CX + 0.5f + cx * SM_R) * 16 + 0.5f), (int)((SM_CY + 0.5f - cy * SM_R) * 16 + 0.5f),   // +0.5: pixel centers, as the trace
+            (int)(rad * SM_R * 16 + 0.5f), 1, c);
 }
 
 static void build_smith(const dt_model_t *m) {
   // Grid: outer circle, R = 0.5, 1, 2 circles, X = +-0.5, 1, 2 arcs, real axis
-  smith_circle(0, 0, 1, 48, T->border);
+  smith_circle(0, 0, 1, T->border);
   static const float rs[3] = {0.5f, 1, 2};
-  for (int i = 0; i < 3; i++) smith_circle(rs[i] / (rs[i] + 1), 0, 1 / (rs[i] + 1), 48, T->rule);
+  for (int i = 0; i < 3; i++) smith_circle(rs[i] / (rs[i] + 1), 0, 1 / (rs[i] + 1), T->rule);
   static const float xs[3] = {0.5f, 1, 2};
   static const float rr[12] = {0, 0.1f, 0.25f, 0.45f, 0.7f, 1, 1.5f, 2.3f, 3.5f, 6, 12, 40};
   for (int i = 0; i < 3; i++)
     for (int sgn = -1; sgn <= 1; sgn += 2) {
-      for (int k = 0; k < 12; k++) smith_z(rr[k], sgn * xs[i], &dt_pts[2 * k]);
-      dt_polyline(dt_pts, 12, 1, T->rule);
+      int16_t *pts = dt_points(12);
+      if (!pts) continue;
+      for (int k = 0; k < 12; k++) smith_z(rr[k], sgn * xs[i], &pts[2 * k]);
+      dt_polyline(pts, 12, 1, T->rule);
     }
   dt_hline(SM_CX - SM_R, SM_CY, 2 * SM_R, 1, T->rule);
   // 2:1 SWR circle
-  smith_circle(0, 0, 1.0f / 3, 48, T->two_line);
+  smith_circle(0, 0, 1.0f / 3, T->two_line);
   dt_text(smith_px(0.33f) + 3, SM_CY - 15, &dt_font_small, T->two_line, DT_LEFT, "2:1");
   dt_text(SM_CX - SM_R + 2, SM_CY + 3, &dt_font_small, T->muted, DT_LEFT, "short");
   dt_text(SM_CX + SM_R - 2, SM_CY + 3, &dt_font_small, T->muted, DT_RIGHT, "open");
   // Trace and marker
   if (m->chart_n >= 2) {
-    for (int i = 0; i < m->chart_n; i++) { dt_pts[2 * i] = smith_px(m->ca[i]); dt_pts[2 * i + 1] = smith_py(m->cb[i]); }
-    dt_polyline(dt_pts, m->chart_n, 2, T->trace_color);
-    int mx = smith_px(m->ca[m->mk]), my = smith_py(m->cb[m->mk]);
+    int16_t *pts = dt_points(m->chart_n);
+    if (pts) {
+      for (int i = 0; i < m->chart_n; i++) { pts[2 * i] = smith_px(CA(m, i)); pts[2 * i + 1] = smith_py(CB(m, i)); }
+      dt_polyline(pts, m->chart_n, 2, T->trace_color);
+    }
+    int mx = smith_px(CA(m, m->mk)), my = smith_py(CB(m, m->mk));
     dt_rect(mx - 4, my - 4, 9, 9, T->strong);
     dt_rect(mx - 2, my - 2, 5, 5, T->bg);
   }
@@ -824,7 +811,7 @@ static int rx_chart_y(float v, float s) {
 static void build_swr_chart(const dt_model_t *m) {
   chart_frame(m);
   float top = 2;                                      // scale 1..top
-  for (int i = 0; i < m->chart_n; i++) if (m->ca[i] > top) top = m->ca[i];
+  for (int i = 0; i < m->chart_n; i++) if (CA(m, i) > top) top = CA(m, i);
   top = top <= 2 ? 2 : top <= 3 ? 3 : top <= 5 ? 5 : 10;
   int y0 = DT_CHART_PY;
   #define SY(v) swr_chart_y(v, top)
@@ -838,8 +825,11 @@ static void build_swr_chart(const dt_model_t *m) {
   char b[6]; dt_fmt_uint(b, (uint32_t)top);
   dt_text(DT_CHART_PX + 4, y0 + 3, &dt_font_small, T->muted, DT_LEFT, dt_strdup(b));
   if (m->chart_n >= 2) {
-    for (int i = 0; i < m->chart_n; i++) { dt_pts[2 * i] = chart_x(m, i); dt_pts[2 * i + 1] = SY(m->ca[i]); }
-    dt_polyline(dt_pts, m->chart_n, 2, T->trace_color);
+    int16_t *pts = dt_points(m->chart_n);
+    if (pts) {
+      for (int i = 0; i < m->chart_n; i++) { pts[2 * i] = chart_x(m, i); pts[2 * i + 1] = SY(CA(m, i)); }
+      dt_polyline(pts, m->chart_n, 2, T->trace_color);
+    }
   }
   #undef SY
   chart_marker(m);
@@ -849,7 +839,7 @@ static void build_rx_chart(const dt_model_t *m) {
   chart_frame(m);
   float mx = 10;
   for (int i = 0; i < m->chart_n; i++) {
-    float a = m->ca[i] < 0 ? -m->ca[i] : m->ca[i], c = m->cb[i] < 0 ? -m->cb[i] : m->cb[i];
+    float a = CA(m, i) < 0 ? -CA(m, i) : CA(m, i), c = CB(m, i) < 0 ? -CB(m, i) : CB(m, i);
     if (a > mx) mx = a;
     if (c > mx) mx = c;
   }
@@ -873,10 +863,16 @@ static void build_rx_chart(const dt_model_t *m) {
   dt_rect(DT_CHART_PX + 42, ly + 6, 14, 3, T->text);
   dt_text(DT_CHART_PX + 60, ly, &dt_font_small, T->text, DT_LEFT, "X");
   if (m->chart_n >= 2) {
-    for (int i = 0; i < m->chart_n; i++) { dt_pts[2 * i] = chart_x(m, i); dt_pts[2 * i + 1] = RY(m->cb[i]); }
-    dt_polyline(dt_pts, m->chart_n, 2, T->text);
-    for (int i = 0; i < m->chart_n; i++) { dt_pts[2 * i] = chart_x(m, i); dt_pts[2 * i + 1] = RY(m->ca[i]); }
-    dt_polyline(dt_pts, m->chart_n, 2, T->trace_color);
+    int16_t *pts = dt_points(m->chart_n);
+    if (pts) {
+      for (int i = 0; i < m->chart_n; i++) { pts[2 * i] = chart_x(m, i); pts[2 * i + 1] = RY(CB(m, i)); }
+      dt_polyline(pts, m->chart_n, 2, T->text);
+    }
+    pts = dt_points(m->chart_n);
+    if (pts) {
+      for (int i = 0; i < m->chart_n; i++) { pts[2 * i] = chart_x(m, i); pts[2 * i + 1] = RY(CA(m, i)); }
+      dt_polyline(pts, m->chart_n, 2, T->trace_color);
+    }
   }
   #undef RY
   chart_marker(m);
@@ -890,7 +886,7 @@ int dt_chart_hit(const dt_model_t *m, int x, int y) {
   }
   int best = -1; int32_t bd = 30 * 30;                // within 30 px of the trace
   for (int i = 0; i < m->chart_n; i++) {
-    int32_t dx = smith_px(m->ca[i]) - x, dy = smith_py(m->cb[i]) - y, d = dx * dx + dy * dy;
+    int32_t dx = smith_px(CA(m, i)) - x, dy = smith_py(CB(m, i)) - y, d = dx * dx + dy * dy;
     if (d < bd) { bd = d; best = i; }
   }
   return best;
@@ -1004,14 +1000,12 @@ static void build_cable(const dt_model_t *m) {
 static void build_help(const dt_model_t *m) {
   int y = DT_STATUS_H + 14;
   const char *s = m->note ? m->note : "";
-  static char para[200];                            // static: the UI thread stack is small
-  while (*s && y < DT_KEYS_Y - 20) {
+  while (*s && y < DT_KEYS_Y - 20) {                // paragraphs drawn straight from the help text
     int n = 0;
-    while (s[n] && s[n] != '\n' && n < (int)sizeof para - 1) n++;
-    memcpy(para, s, n); para[n] = 0;
-    bool head = para[0] == '#';                       // "#TITLE" lines are headings
-    if (head) dt_text(18, y, &dt_font_bodyb, T->accent_text, DT_LEFT, dt_strdup(para + 1)), y += 22;
-    else y += wrap(18, y, DT_W - 36, &dt_font_body, T->para, dt_strdup(para), 18) + 10;
+    while (s[n] && s[n] != '\n') n++;
+    bool head = s[0] == '#';                          // "#TITLE" lines are headings
+    if (head) dt_text_n(18, y, &dt_font_bodyb, T->accent_text, DT_LEFT, s + 1, n - 1), y += 22;
+    else y += wrap_n(18, y, DT_W - 36, &dt_font_body, T->para, s, n, 18) + 10;
     s += n;
     if (*s == '\n') s++;
   }

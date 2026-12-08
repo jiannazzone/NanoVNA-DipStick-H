@@ -3,25 +3,40 @@
  * GPL v3 or later, same as NanoVNA-D.
  */
 #include <string.h>
+#include <math.h>
 #include "dt_gfx.h"
 
+#ifndef DT_MAX_PRIMS
 #define DT_MAX_PRIMS   150
-#define DT_MAX_POINTS  1200                     // Smith chart: grid circles plus a 101-point trace
+#endif
+#ifndef DT_MAX_POINTS
+#define DT_MAX_POINTS  1200                     // int16 coordinates: two 101-point traces plus grid arcs
+#endif
 #define DT_TEXT_POOL  2048
 
-enum { P_RECT, P_TEXT, P_POLY, P_LINE, P_HDASH, P_VDASH, P_BITS };
+enum { P_RECT, P_TEXT, P_POLY, P_LINE, P_HDASH, P_VDASH, P_BITS, P_CIRCLE };
 
+// 20 bytes on the MCU: one pointer, the box, the color and four small fields
 typedef struct {
-  uint8_t  type;
-  uint8_t  a, b;               // dash on/off, line thickness
-  dt_color_t c;
-  int16_t  x, y, w, h;         // bounding box (rect / dash) or text origin
   union {
-    struct { const dt_font_t *f; const char *s; } t;
-    struct { uint16_t first, n; } p;
-    struct { const uint8_t *b; uint8_t n, stride; } m;   // 1-bit image; a = scale
+    const char    *s;                    // text: s[0..b), font f
+    struct { uint16_t first, n; } p;     // polygon / line: points[first..first+2n)
+    const uint8_t *bits;                 // 1-bit image: b modules square, f bytes a row, scale a
+    struct { int16_t cx, cy; } o;        // circle center, 1/16 px; radius w (1/16 px), thickness a
   } u;
+  int16_t  x, y, w, h;                   // bounding box (rect / dash) or text origin
+  dt_color_t c;
+  uint8_t  type;
+  uint8_t  a, b, f;                      // dash on / off, thickness, scale, text length, font, stride
 } dt_prim_t;
+
+// Fonts by index, so a text primitive holds one byte instead of a pointer
+static const dt_font_t *const fonts[] = {&dt_font_huge, &dt_font_title, &dt_font_big, &dt_font_body,
+                                         &dt_font_bodyb, &dt_font_small, &dt_font_star16, &dt_font_star24};
+static uint8_t font_index(const dt_font_t *f) {
+  for (uint8_t i = 0; i < sizeof fonts / sizeof fonts[0]; i++) if (fonts[i] == f) return i;
+  return 3;                                                  // body
+}
 
 // Display list storage lives in caller-provided memory (on the H4 it borrows the
 // classic graph's point cache, so it costs no RAM of its own)
@@ -34,7 +49,7 @@ static int        n_prims, n_points, n_text, overflow;
 void dt_gfx_set_memory(void *mem, uint32_t size) {
   uint8_t *m = (uint8_t *)mem;
   uint32_t pr = DT_MAX_PRIMS * sizeof(dt_prim_t), pt = DT_MAX_POINTS * sizeof(int16_t);
-  if (size < pr + pt + 256) { prims = NULL; return; }
+  if (size < pr + pt + 64) { prims = NULL; return; }
   prims  = (dt_prim_t *)m;                  max_prims = DT_MAX_PRIMS;
   points = (int16_t *)(m + pr);             max_points = DT_MAX_POINTS;
   text_pool = (char *)(m + pr + pt);
@@ -57,6 +72,12 @@ void dt_gfx_begin(dt_color_t background) {
 }
 
 int dt_gfx_prim_count(void) { return n_prims; }
+void dt_gfx_usage(int *np, int *npt, int *ntx) { *np = n_prims; *npt = n_points; *ntx = n_text; }
+#ifdef DT_GFX_PEAKS
+static int peak_prims, peak_points, peak_text, overflow_frames;
+void dt_gfx_peaks(int *np, int *npt, int *ntx) { *np = peak_prims; *npt = peak_points; *ntx = peak_text; }
+int dt_gfx_overflow_frames(void) { return overflow_frames; }
+#endif
 int dt_gfx_overflow(void)   { return overflow; }
 
 const char *dt_strdup(const char *s) {
@@ -102,9 +123,10 @@ static dt_prim_t *add_points(uint8_t type, const int16_t *xy, int n, dt_color_t 
   dt_prim_t *p = add(type, c);
   if (!p) return NULL;
   int minx = 32767, miny = 32767, maxx = -32768, maxy = -32768;
+  int16_t *dst = &points[n_points];
   for (int i = 0; i < n; i++) {
     int x = xy[2 * i], y = xy[2 * i + 1];
-    points[n_points + 2 * i] = x; points[n_points + 2 * i + 1] = y;
+    if (xy != dst) { dst[2 * i] = x; dst[2 * i + 1] = y; }
     if (x < minx) minx = x;
     if (x > maxx) maxx = x;
     if (y < miny) miny = y;
@@ -118,12 +140,19 @@ static dt_prim_t *add_points(uint8_t type, const int16_t *xy, int n, dt_color_t 
 
 void dt_poly(const int16_t *xy, int n, dt_color_t c) { add_points(P_POLY, xy, n, c); }
 
+// Room for n points in the display list itself, to fill in place before
+// dt_poly / dt_polyline with the same pointer (they then copy nothing)
+int16_t *dt_points(int n) {
+  if (!prims || n < 2 || n_points + 2 * n > max_points) { overflow = 1; return NULL; }
+  return &points[n_points];
+}
+
 void dt_bits(int x, int y, const uint8_t *bits, int n, int stride, int scale, dt_color_t c) {
   if (n <= 0 || scale <= 0) return;
   dt_prim_t *p = add(P_BITS, c);
   if (!p) return;
   p->x = x; p->y = y; p->w = p->h = n * scale; p->a = scale;
-  p->u.m.b = bits; p->u.m.n = n; p->u.m.stride = stride;
+  p->u.bits = bits; p->b = n; p->f = stride;
 }
 
 void dt_polyline(const int16_t *xy, int n, int thick, dt_color_t c) {
@@ -133,30 +162,47 @@ void dt_polyline(const int16_t *xy, int n, int thick, dt_color_t c) {
   p->x -= thick; p->y -= thick; p->w += 2 * thick; p->h += 2 * thick;
 }
 
+void dt_circle(int cx16, int cy16, int r16, int thick, dt_color_t c) {
+  if (r16 <= 0 || thick <= 0) return;
+  dt_prim_t *p = add(P_CIRCLE, c);
+  if (!p) return;
+  int ext = r16 + thick * 8 + 15;                      // outer edge, rounded up (1/16 px)
+  p->x = (cx16 - ext) >> 4; p->y = (cy16 - ext) >> 4;
+  p->w = p->h = (2 * ext >> 4) + 2;
+  p->a = thick;
+  p->u.o.cx = cx16; p->u.o.cy = cy16; p->w = r16;
+}
+
 static const dt_glyph_t *glyph(const dt_font_t *f, uint8_t ch) {
   if (ch < f->first || ch > f->last) ch = '?';
   if (ch < f->first || ch > f->last) return NULL;
   return &f->g[ch - f->first];
 }
 
-int dt_text_width(const dt_font_t *f, const char *s) {
+int dt_text_width_n(const dt_font_t *f, const char *s, int n) {
   int w = 0;
-  for (; *s; s++) {
+  for (; n > 0 && *s; s++, n--) {
     const dt_glyph_t *g = glyph(f, (uint8_t)*s);
     if (g) w += g->adv;
   }
   return w;
 }
+int dt_text_width(const dt_font_t *f, const char *s) { return dt_text_width_n(f, s, 0x7fff); }
 
-void dt_text(int x, int y, const dt_font_t *f, dt_color_t c, int align, const char *s) {
-  if (!s || !*s) return;
-  int w = dt_text_width(f, s);
+void dt_text_n(int x, int y, const dt_font_t *f, dt_color_t c, int align, const char *s, int n) {
+  if (!s || !*s || n <= 0) return;
+  if (n > 255) n = 255;
+  int w = dt_text_width_n(f, s, n);
   if (align == DT_CENTER) x -= w / 2;
   else if (align == DT_RIGHT) x -= w;
   dt_prim_t *p = add(P_TEXT, c);
   if (!p) return;
   p->x = x; p->y = y; p->w = w; p->h = f->height;
-  p->u.t.f = f; p->u.t.s = s;
+  p->u.s = s; p->b = n; p->f = font_index(f);
+}
+
+void dt_text(int x, int y, const dt_font_t *f, dt_color_t c, int align, const char *s) {
+  if (s) dt_text_n(x, y, f, c, align, s, strlen(s));
 }
 
 //------------------------------------------------------------------------------
@@ -238,10 +284,12 @@ static void draw_glyph(int gx, int gy, const dt_font_t *f, const dt_glyph_t *g, 
 
 static void draw_text(const dt_prim_t *p) {
   int x = p->x;
-  for (const char *s = p->u.t.s; *s; s++) {
-    const dt_glyph_t *g = glyph(p->u.t.f, (uint8_t)*s);
+  const dt_font_t *f = fonts[p->f];
+  const char *s = p->u.s;
+  for (int n = p->b; n > 0 && *s; s++, n--) {
+    const dt_glyph_t *g = glyph(f, (uint8_t)*s);
     if (!g) continue;
-    draw_glyph(x + g->xo, p->y + g->yo, p->u.t.f, g, p->c);
+    draw_glyph(x + g->xo, p->y + g->yo, f, g, p->c);
     x += g->adv;
   }
 }
@@ -302,13 +350,38 @@ static void draw_dash(const dt_prim_t *p) {
   }
 }
 
+// Circle outline: a ring of the given thickness, as one or two spans per row
+static void span(float xa, float xb, int y, dt_color_t c) {
+  int a = (int)floorf(xa + 0.5f), b = (int)floorf(xb + 0.5f);
+  if (b <= a) b = a + 1;                               // never a gap in the ring
+  fill(a, y, b - a, 1, c);
+}
+
+static void draw_circle(const dt_prim_t *p) {
+  float cx = p->u.o.cx / 16.0f, cy = p->u.o.cy / 16.0f, r = p->w / 16.0f;
+  float ro = r + p->a * 0.5f, ri = r - p->a * 0.5f;
+  int ya = p->y > band_y ? p->y : band_y;
+  int yb = p->y + p->h < band_y + band_h ? p->y + p->h : band_y + band_h;
+  for (int y = ya; y < yb; y++) {
+    float dy = y + 0.5f - cy, d2 = dy * dy;
+    if (d2 >= ro * ro) continue;
+    float xo = sqrtf(ro * ro - d2);
+    if (ri > 0 && d2 < ri * ri) {
+      float xi = sqrtf(ri * ri - d2);
+      span(cx - xo, cx - xi, y, p->c);
+      span(cx + xi, cx + xo, y, p->c);
+    } else
+      span(cx - xo, cx + xo, y, p->c);
+  }
+}
+
 // 1-bit image: runs of set modules in the rows that cross this band
 static void draw_bits(const dt_prim_t *p) {
-  int s = p->a, n = p->u.m.n;
+  int s = p->a, n = p->b;
   for (int r = 0; r < n; r++) {
     int y = p->y + r * s;
     if (y >= band_y + band_h || y + s <= band_y) continue;
-    const uint8_t *row = p->u.m.b + r * p->u.m.stride;
+    const uint8_t *row = p->u.bits + r * p->f;
     for (int c = 0; c < n;) {
       if (!(row[c >> 3] & (0x80 >> (c & 7)))) { c++; continue; }
       int e = c;
@@ -325,6 +398,12 @@ void dt_gfx_render(int y0, int y1, uint16_t *buf, int buf_pixels, dt_flush_t flu
   if (y0 < 0) y0 = 0;
   if (y1 > DT_H) y1 = DT_H;
   band = buf;
+#ifdef DT_GFX_PEAKS
+  if (n_prims > peak_prims) peak_prims = n_prims;
+  if (n_points > peak_points) peak_points = n_points;
+  if (n_text > peak_text) peak_text = n_text;
+  if (overflow) overflow_frames++;
+#endif
   for (band_y = y0; band_y < y1; band_y += bh) {
     band_h = (band_y + bh <= y1) ? bh : y1 - band_y;
     fill(0, band_y, DT_W, band_h, bg_color);
@@ -339,6 +418,7 @@ void dt_gfx_render(int y0, int y1, uint16_t *buf, int buf_pixels, dt_flush_t flu
         case P_HDASH:
         case P_VDASH: draw_dash(p); break;
         case P_BITS:  draw_bits(p); break;
+        case P_CIRCLE: draw_circle(p); break;
       }
     }
     flush(band_y, band_h, buf);

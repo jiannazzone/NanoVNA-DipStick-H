@@ -22,7 +22,9 @@ typedef uint32_t systime_t;
 #define TRACES_MAX 4
 #define LCD_WIDTH 480
 #define LCD_HEIGHT 320
-#define SPI_BUFFER_SIZE 2048
+#ifndef SPI_BUFFER_SIZE
+#define SPI_BUFFER_SIZE 2048          // H mode (-DDT_GFX_IN_SPI_BUFFER): add 2 per primitive, host pointers are 4 bytes longer
+#endif
 #define INFINITY_F INFINITY
 #define vna_isinff(x) isinf(x)
 #define vna_sqrtf(x) sqrtf(x)
@@ -246,8 +248,8 @@ static void sim_flash_write(const void *buf) { memcpy(fake_flash, buf, DT_RESULT
 #define DT_SAVED_WRITE(buf) sim_flash_write(buf)
 #define main dt_unused_main
 // Real firmware sources
-#include "../../NanoVNA-D/vna_modules/dt_analyzer.c"
-#include "../../NanoVNA-D/vna_modules/dt_ui.c"
+#include "../../vna_modules/dt_analyzer.c"
+#include "../../vna_modules/dt_ui.c"
 #undef main
 
 //------------------------------------------------------------------------------
@@ -261,7 +263,13 @@ static void loop_once(void) {           // one pass of the firmware's main loop
   if (!dt_ui_draw(REDRAW_PLOT)) {}
   sim_now += 300;
 }
+static int peak_p, peak_pt, peak_tx;
 static void shot(const char *name) {
+  int np, npt, ntx; dt_gfx_usage(&np, &npt, &ntx);
+  printf("  list %-22s prims %3d points %4d text %4d\n", name, np, npt, ntx);
+  if (np > peak_p) peak_p = np;
+  if (npt > peak_pt) peak_pt = npt;
+  if (ntx > peak_tx) peak_tx = ntx;
   char path[256];
   snprintf(path, sizeof path, "out/%02d_%s.ppm", ++shot_n, name);   // screenshots go to ./out
   FILE *f = fopen(path, "wb"); fprintf(f, "P6 320 480 255\n"); fwrite(fb, 1, sizeof fb, f); fclose(f);
@@ -607,11 +615,11 @@ int main(void) {
   tap(DT_CHART_PX + 10, DT_CHART_PY + 100); expect("tap jumps the marker", U.mk <= 4);
   push(); expect("jog push: Smith chart", U.chart == DT_CHART_SMITH && U.view == V_CHART);
   loop_once(); dt_build_model();
-  expect("Smith data is gamma (|g| <= 1)", fabsf(M.ca[50]) <= 1.01f && fabsf(M.cb[50]) <= 1.01f);
+  expect("Smith data is gamma (|g| <= 1)", fabsf(M.ca[50] / M.c_scale) <= 1.01f && fabsf(M.cb[50] / M.c_scale) <= 1.01f);
   dt_render(); expect("chart_smith fits its display list", !dt_gfx_overflow()); shot("chart_smith");
   key(1); expect("CHART key: R + jX chart", U.chart == DT_CHART_RX);
   loop_once(); dt_build_model();
-  expect("R/X data: R near 60 at the marker sample nearest the dip", M.ca[mk0] > 40 && M.ca[mk0] < 80);
+  expect("R/X data: R near 60 at the marker sample nearest the dip", M.ca[mk0] / M.c_scale > 40 && M.ca[mk0] / M.c_scale < 80);
   dt_render(); expect("chart_rx fits its display list", !dt_gfx_overflow()); shot("chart_rx");
   key(2); loop_once(); expect("band up from the chart: 17m, marker back on the dip", dt_band == 6 && U.view == V_CHART && !U.mk_set);
   key(3); expect_view(V_MENU, M_RX);
@@ -761,6 +769,9 @@ int main(void) {
   }
   DT_CFG_THEME = 0;
 
+  printf("\nDisplay list peak in screenshots: prims %d points %d text %d\n", peak_p, peak_pt, peak_tx);
+  { int a, b, c; dt_gfx_peaks(&a, &b, &c); printf("Display list peak in every frame: prims %d points %d text %d\n", a, b, c);
+    expect("every frame fits its display list", dt_gfx_overflow_frames() == 0); }
   printf("\n%s: %d failure(s)\n", fails ? "FAILED" : "ALL PASSED", fails);
   return fails != 0;
 }
