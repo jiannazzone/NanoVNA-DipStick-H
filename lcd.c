@@ -460,10 +460,13 @@ void lcd_set_rotation(uint8_t r) {
     (LCD_MADCTL_MX | LCD_MADCTL_MY | LCD_MADCTL_MV | LCD_MADCTL_BGR),
     (LCD_MADCTL_MX | LCD_MADCTL_BGR),
     // ST7789 LCD_MADCTL rotation settings
+    // 90 and 270 must give the same picture as on the ILI9341 (NanoVNA-D had
+    // them swapped, which only showed in portrait: DipStick was upside down,
+    // with touch and jog reversed, on one LCD or the other)
     (LCD_MADCTL_MX | LCD_MADCTL_MV | LCD_MADCTL_RGB),
-    (                                LCD_MADCTL_RGB),
+    (LCD_MADCTL_MX | LCD_MADCTL_MY | LCD_MADCTL_RGB),
     (LCD_MADCTL_MY | LCD_MADCTL_MV | LCD_MADCTL_RGB),
-    (LCD_MADCTL_MX | LCD_MADCTL_MY | LCD_MADCTL_RGB)
+    (                                LCD_MADCTL_RGB)
   };
   lcd_send_command(LCD_MADCTL, 1, &lcd_rotation_const[lcd_type * 4 + r]);
 }

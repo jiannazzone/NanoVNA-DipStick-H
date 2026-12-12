@@ -12,18 +12,18 @@
 
 void lcd_set_rotation(uint8_t r);
 void lcd_set_flip(bool flip);
-#define DT_ROT_PORTRAIT      3     // MADCTL MX: portrait with the ports at the bottom (Settings > Screen: Flipped)
-#define DT_ROT_PORTRAIT_ALT  1     // the other portrait: ports on top, the default
+#define DT_ROT_PORTRAIT      3     // portrait with the ports on top, the default
+#define DT_ROT_PORTRAIT_ALT  1     // the other portrait: ports at the bottom (Settings > Screen: Flipped)
 
 // Settings kept in the config's spare bytes, so the config layout does not change
 #define DT_CFG_THEME     config._reserved[0]
 #define DT_CFG_FLAGS     config._reserved[1]
 #define DT_CFG_BAND      config._reserved[2]   // last band used + 1 (0 = none)
 #define DT_FLAG_ROT_ALT  0x01
-// The portrait drawn: DT_ROT_PORTRAIT_ALT ("Ports on top") while the flag is
-// clear. (DipStick, written for the H4, has them the other way round; the H's
-// LCD is mounted the other way up.) Touch and jog follow the flag itself.
-#define DT_ROT_ALT_ON() (!(DT_CFG_FLAGS & DT_FLAG_ROT_ALT))
+// The portrait drawn follows the flag, and so do touch and jog. lcd.c gives
+// the same picture for a rotation on both the ILI9341 and the ST7789 the H
+// ships with, so one mapping is right on either.
+#define DT_ROT_ALT_ON() ((DT_CFG_FLAGS & DT_FLAG_ROT_ALT) != 0)
 #define DT_FLAG_JOG_REV  0x02
 #define DT_FLAG_CLASSIC  0x04      // old: start in Classic Mode (Classic is gone; ignored)
 #define DT_FLAG_IMPORTED 0x08      // stock-layout calibrations already looked for

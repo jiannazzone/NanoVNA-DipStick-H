@@ -66,7 +66,7 @@ endif
 ##############################################################################
 
 ifeq ($(VERSION),)
-  VERSION="$(shell git describe --tags)"
+  VERSION="$(shell git describe --tags --always 2>/dev/null || echo DT-H)"
 endif
 
 ##############################################################################

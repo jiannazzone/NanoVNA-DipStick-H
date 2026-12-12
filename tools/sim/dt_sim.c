@@ -244,10 +244,8 @@ static void sim_flash_write(const void *buf) { memcpy(fake_flash, buf, DT_RESULT
 // Real firmware sources
 #include "../../vna_modules/dt_analyzer.c"
 #include "../../vna_modules/dt_ui.c"
-// The H's LCD is mounted the other way round from the H4's: "Ports on top" is
-// the alternative portrait
-#define PORTS_UP   DT_ROT_PORTRAIT_ALT
-#define PORTS_DOWN DT_ROT_PORTRAIT
+#define PORTS_UP   DT_ROT_PORTRAIT
+#define PORTS_DOWN DT_ROT_PORTRAIT_ALT
 #undef main
 
 //------------------------------------------------------------------------------
@@ -569,9 +567,13 @@ int main(void) {
   for (int i = 0; i < 4; i++) push();
   expect("theme cycles back", DT_CFG_THEME == 0);
   jog(1); push(); expect("screen flipped", rotation == PORTS_DOWN);
+  { int tx, ty; dt_touch_to_portrait(0, 0, &tx, &ty);
+    expect("flipped screen: touch rotates 180 deg", tx == 0 && ty > DT_H - 10); }
   jog(1); expect("flipped screen: same wheel turn now moves up", U.sel == S_SCREEN - 1);
   jog(-1); expect("and back down", U.sel == S_SCREEN);
   push(); expect("screen back", rotation == PORTS_UP);
+  { int tx, ty; dt_touch_to_portrait(0, 0, &tx, &ty);
+    expect("normal screen: touch back to ports on top", tx > DT_W - 10 && ty == 0); }
   jog(1); push(); expect("jog reversed", DT_CFG_FLAGS & DT_FLAG_JOG_REV);
   jog(1); expect("reversed jog moves up instead", U.sel == S_JOG - 1);
   jog(-1); push(); expect("jog normal again", !(DT_CFG_FLAGS & DT_FLAG_JOG_REV));
